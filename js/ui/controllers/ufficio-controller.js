@@ -49,8 +49,12 @@ import { printDDT } from "../components/print-ddt.js";
 import { openFornitoriModal } from "../components/fornitori-modal.js";
 // 🆕 Aggiunto per la tendina del tasto 🛒
 import { openFornitoriTendina, openEsauritoPopup } from "../components/esauriti-helpers.js";
+import { loadFornitori } from "../components/esauriti-fornitori.js";
 
 import { showOfficeToast, requestNotificationPermission } from "../../core/notify.js";
+import { openEsauritiModal } from "../components/esauriti-modal.js";
+import { addEsaurito, removeEsauritiByFornitore } from "../../data/esauriti-repository.js";
+import { archiviaEsauriti } from "../../data/esauriti-archivio-repository.js";
 
 let _user = null;
 let _orders = [];
@@ -131,6 +135,8 @@ let _calCurrentDate = new Date(); // Per gestire il mese visualizzato
             console.error("Errore caricamento articoli:", err);
           });
 
+          loadFornitori().catch(err => console.error("loadFornitori:", err));
+
          // 🆕 Tasto Fornitori
          const btnForn = document.getElementById("btnFornitori");
          if (btnForn && !btnForn._hasFornitoriListener) {
@@ -155,6 +161,7 @@ let _calCurrentDate = new Date(); // Per gestire il mese visualizzato
          wireNewOrderButton();
          // 🆕 Inizializza il calendario
          wireCalendarUfficio();
+         wireEsauritiUfficio();
 
          // 🔔 Blocco 4 — chiedi permesso notifiche al primo click
          document.addEventListener("click", async () => {
@@ -662,6 +669,7 @@ let _calCurrentDate = new Date(); // Per gestire il mese visualizzato
                    for (const a of res.articles) {
                      updateArticleInCache(a.key, {
                        basePrice: a.price,
+                       priceHistory: a.history,
                        priceLastChangedAt: now,
                        priceVerified: true
                      });
@@ -1735,3 +1743,52 @@ function safeTs(ts) {
       });
     });
   }
+
+  /* ============================================
+   🆕 GESTIONE ESAURITI IN UFFICIO
+   ============================================ */
+   function wireEsauritiUfficio() {
+    const btn = document.getElementById("btnEsauritiUfficio");
+    if (!btn) {
+      console.warn("Tasto ESAUR non trovato");
+      return;
+    }
+    
+    if (btn._hasListener) return;
+    btn._hasListener = true;
+    
+    btn.addEventListener("click", async () => {
+      console.log("CLICK RICEVUTO");
+      try {
+        const { openEsauritiModal } = await import("../components/esauriti-modal.js");
+        console.log("MODALE IMPORTATA", openEsauritiModal);
+        
+        openEsauritiModal({
+          onAddEsaurito: async (articleKey, fornitore, qty, note) => {
+            const article = getArticleFromCache(articleKey);
+            if (!article) return false;
+            const { addEsaurito } = await import("../../data/esauriti-repository.js");
+            await addEsaurito({ fornitore, articolo: article, qty, note, user: _user });
+            return true;
+          },
+          onArchivia: async (fornitore, articoli, note) => {
+            const { archiviaEsauriti } = await import("../../data/esauriti-archivio-repository.js");
+            const { removeEsauritiByFornitore } = await import("../../data/esauriti-repository.js");
+            
+            const articoliCompleti = articoli.map(it => ({
+              code: it.code, supplierCode: it.supplierCode || "", description: it.description,
+              note: it.note || "", qty: it.qty, unit: it.unit, price: it.price
+            }));
+  
+            await archiviaEsauriti({ fornitore, articoli: articoliCompleti, note, user: _user });
+            await removeEsauritiByFornitore(fornitore.id);
+            console.log("Archiviati " + articoli.length + " articoli");
+          }
+        });
+      } catch (err) {
+        console.error("ERRORE MODALE:", err);
+        alert("Errore: " + err.message);
+      }
+    });
+  }
+

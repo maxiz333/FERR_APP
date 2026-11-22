@@ -358,70 +358,94 @@ export function getOrderTimestamp(meta) {
    /* ============================================
       SYNC PREZZI ORDINE → ARTICOLI (Blocco 2B.7)
       ============================================ */
-   export async function syncOrderPricesToArticles(orderId) {
-     const snap = await get(ref(db, `${CARTS_PATH}/${orderId}/lines`));
-     if (!snap.exists()) return { updated: 0, skipped: 0 };
-   
-     const lines = snap.val() || {};
-     const now = Date.now();
-     const updates = {};
-     let updatedCount = 0;
-     let skippedCount = 0;
-   
-     const candidates = [];
-     for (const [_, l] of Object.entries(lines)) {
-       const code = l.articleId || l.code;
-       if (!code) continue;
-   
-       const unit = (l.unit || "PZ").toUpperCase();
-       const isMeasured = ["KG", "MT", "MQ"].includes(unit);
-       const price = isMeasured
-         ? Number(l.basePrice) || 0
-         : Number(l.unitPrice ?? l.basePrice) || 0;
-   
-       if (price <= 0) continue;
-   
-       candidates.push({ code, price });
-     }
-   
-     if (candidates.length === 0) return { updated: 0, skipped: 0 };
-   
-     const currentPrices = await Promise.all(
-       candidates.map(async (c) => {
-         const key = String(c.code).trim().replace(/[.#$\[\]\/]/g, "_");
-         try {
-           const s = await get(ref(db, `articles/${key}/basePrice`));
-           return { ...c, key, current: s.exists() ? Number(s.val()) || 0 : 0 };
-         } catch {
-           return { ...c, key, current: 0 };
-         }
-       })
-     );
-   
-     for (const c of currentPrices) {
-       if (c.price === c.current) {
-         skippedCount++;
-         continue;
-       }
-   
-       updates[`articles/${c.key}/basePrice`] = c.price;
-       updates[`articles/${c.key}/priceLastChangedAt`] = now;
-       updates[`articles/${c.key}/priceVerified`] = true;
-       updates[`articles/${c.key}/updatedAt`] = now;
-       updatedCount++;
-     }
-   
-     if (updatedCount === 0) return { updated: 0, skipped: skippedCount, articles: [] };
-   
-     await update(ref(db), updates);
-     return {
-       updated: updatedCount,
-       skipped: skippedCount,
-       articles: currentPrices
-         .filter(c => c.price !== c.current)
-         .map(c => ({ key: c.key, price: c.price }))
-     };
-   }
+      export async function syncOrderPricesToArticles(orderId) {
+        const snap = await get(ref(db, `${CARTS_PATH}/${orderId}/lines`));
+        if (!snap.exists()) return { updated: 0, skipped: 0 };
+      
+        const lines = snap.val() || {};
+        const now = Date.now();
+        const updates = {};
+        let updatedCount = 0;
+        let skippedCount = 0;
+      
+        const candidates = [];
+        for (const [_, l] of Object.entries(lines)) {
+          const code = l.articleId || l.code;
+          if (!code) continue;
+      
+          const unit = (l.unit || "PZ").toUpperCase();
+          const isMeasured = ["KG", "MT", "MQ"].includes(unit);
+          const price = isMeasured
+            ? Number(l.basePrice) || 0
+            : Number(l.unitPrice ?? l.basePrice) || 0;
+      
+          if (price <= 0) continue;
+      
+          candidates.push({ code, price });
+        }
+      
+        if (candidates.length === 0) return { updated: 0, skipped: 0 };
+      
+        const currentPrices = await Promise.all(
+          candidates.map(async (c) => {
+            const key = String(c.code).trim().replace(/[.#$\[\]\/]/g, "_");
+            try {
+              // 🆕 Prendiamo l'intero articolo per leggere anche lo storico attuale
+              const s = await get(ref(db, `articles/${key}`));
+              const art = s.exists() ? s.val() : {};
+              return { 
+                ...c, 
+                key, 
+                current: Number(art.basePrice) || 0,
+                history: art.priceHistory || [] 
+              };
+            } catch {
+              return { ...c, key, current: 0, history: [] };
+            }
+          })
+        );
+      
+        for (const c of currentPrices) {
+          if (c.price === c.current) {
+            skippedCount++;
+            continue;
+          }
+      
+          // 🆕 Gestione storico prezzi (mantiene gli ultimi 5)
+          let historyArray = Array.isArray(c.history) ? [...c.history] : Object.values(c.history || {});
+          
+          if (c.current > 0) {
+            historyArray.push({
+              price: c.current,
+              date: now,
+              source: "Ufficio" // Indica che la modifica è avvenuta tramite un ordine
+            });
+          }
+          
+          // Taglia l'array per mantenere solo gli ultimi 5 prezzi
+          if (historyArray.length > 5) {
+            historyArray = historyArray.slice(historyArray.length - 5);
+          }
+      
+          updates[`articles/${c.key}/basePrice`] = c.price;
+          updates[`articles/${c.key}/priceHistory`] = historyArray; // 🆕 Salva lo storico
+          updates[`articles/${c.key}/priceLastChangedAt`] = now;
+          updates[`articles/${c.key}/priceVerified`] = true;
+          updates[`articles/${c.key}/updatedAt`] = now;
+          updatedCount++;
+        }
+      
+        if (updatedCount === 0) return { updated: 0, skipped: skippedCount, articles: [] };
+      
+        await update(ref(db), updates);
+        return {
+          updated: updatedCount,
+          skipped: skippedCount,
+          articles: currentPrices
+            .filter(c => c.price !== c.current)
+            .map(c => ({ key: c.key, price: c.price, history: updates[`articles/${c.key}/priceHistory`] }))
+        };
+      }
    
    /* ============================================
       OCCHIO 👁️ — Blocco 4

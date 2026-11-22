@@ -107,7 +107,7 @@
      set('firma_vettore', '');
      set('firma_cessionario', '');
      set('firma_conducente', '');
-     set('annotazioni', data.note || '');
+     set('annotazioni', ''); // 🆕 Rimosso il passaggio della nota ordine nel DDT
    
      const lines = Object.values(data.lines || {})
        .sort((a, b) => (Number(b.addedAt) || 0) - (Number(a.addedAt) || 0))

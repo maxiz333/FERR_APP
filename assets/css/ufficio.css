@@ -1725,3 +1725,59 @@ body {
 }
 /* 🆕 Fix per far funzionare l'attributo hidden sulla modale calendario */
 #uffCalendarOverlay[hidden] { display: none !important; }
+#btnEsauritiUfficio { position: relative; z-index: 9999; cursor: pointer; }
+
+/* ============================================
+   🆕 OTTIMIZZAZIONE HEADER MOBILE (Tasto ESAUR e altri)
+   ============================================ */
+
+   @media (max-width: 768px) {
+    /* 1. Rende tutto l'header scorribile */
+    .uff-header {
+      overflow-x: auto !important;
+      flex-wrap: nowrap !important;
+      justify-content: flex-start !important; /* Si allinea a sinistra e scorre */
+      gap: 10px !important;
+      padding: 10px 12px !important;
+      -webkit-overflow-scrolling: touch; /* Scorrimento fluido su iPhone */
+    }
+  
+    /* 2. Nasconde la brutta barra di scorrimento grigia */
+    .uff-header::-webkit-scrollbar {
+      display: none; 
+    }
+    .uff-header {
+      scrollbar-width: none; /* Per Firefox */
+    }
+  
+    /* 3. Impedisce ai gruppi di tasti di "spezzarsi" su più righe */
+    .uff-header-left,
+    .uff-header-right {
+      flex-shrink: 0 !important;
+      white-space: nowrap !important;
+      display: flex !important;
+      gap: 6px !important;
+    }
+  
+    /* 4. Rende i tasti leggermente più compatti per farne stare di più */
+    .uff-header .inv-f-btn,
+    .uff-header .uff-nav-btn,
+    .uff-header .uff-calendar-btn,
+    .uff-header .uff-logout {
+      padding: 6px 8px !important;
+      font-size: 0.75rem !important;
+    }
+  
+    /* 5. Rende il logo un po' più piccolo */
+    .uff-header .uff-logo-brand { font-size: 0.9rem !important; }
+    .uff-header .uff-logo-sub { font-size: 0.6rem !important; }
+  }
+  
+  /* 6. Regola per schermi molto piccoli (iPhone SE) */
+  @media (max-width: 400px) {
+    .uff-header .inv-f-btn,
+    .uff-header .uff-nav-btn {
+      font-size: 0.7rem !important;
+      padding: 5px 6px !important;
+    }
+  }
