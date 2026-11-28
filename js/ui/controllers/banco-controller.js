@@ -57,6 +57,7 @@ let _ordersFullView = false;
 let _bancoWeekOffset = 0;     // 🆕 0 = settimana corrente, 1 = scorsa, ecc.
 let _bancoActiveDay = null;   // 🆕 Giorno selezionato nella barra
 let _orderNoteEditMode = false;   // 🆕 nota ordine: false = div giallo, true = textarea
+let _noteSaving = false;          // 🆕 vero mentre saveOrderNote è in volo
 let _isSending = false;           // 🆕 Blocco anti-doppio click per l'invio
 
    export async function initBancoController() {
@@ -592,28 +593,40 @@ let _isSending = false;           // 🆕 Blocco anti-doppio click per l'invio
           noteInput.addEventListener("keydown", (e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
-              saveOrderNote(noteInput.value).then(() => {
-                _orderNoteEditMode = false;
-                renderCart();
-              });
+              if (_noteSaving) return;          // già in volo, ignora
+              _noteSaving = true;
+              saveOrderNote(noteInput.value)
+                .then(() => {
+                  _orderNoteEditMode = false;
+                  renderCart();
+                })
+                .finally(() => {
+                  _noteSaving = false;          // sempre, anche in caso di errore
+                });
             }
           });
 
-          // 🆕 Clicchi fuori (blur) → salva e passa in modalità "display giallo"
+          // Clicchi fuori (blur) → stessa logica di INVIO
           noteInput.addEventListener("blur", () => {
-            // Usiamo un piccolo timeout per evitare che un click su un altro tasto (es. il tastierino)
+            // Piccolo timeout per evitare che un click su un altro tasto
             // faccia scattare il blur prima che il click venga registrato.
             setTimeout(() => {
               // Se la textarea è stata rimossa dal DOM per un re-render esterno, ignora
               if (!document.body.contains(noteInput)) return;
-              
-              // Se siamo ancora in edit mode, salviamo e usciamo
-              if (_orderNoteEditMode) {
-                saveOrderNote(noteInput.value).then(() => {
+              // Salta solo se nota nuova mai compilata (entrambi vuoti).
+              // Se orderNote aveva un valore e l'utente l'ha cancellato, procede
+              // per salvare la stringa vuota (cancellazione voluta).
+              if (noteInput.value === "" && orderNote === "") return;
+              if (_noteSaving) return;          // salvataggio già in corso, non duplicare
+              _noteSaving = true;
+              saveOrderNote(noteInput.value)
+                .then(() => {
                   _orderNoteEditMode = false;
                   renderCart();
+                })
+                .finally(() => {
+                  _noteSaving = false;          // sempre, anche in caso di errore
                 });
-              }
             }, 150);
           });
         }
