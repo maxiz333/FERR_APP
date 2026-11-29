@@ -204,7 +204,7 @@
      return window._pdfLibPromise;
    }
 
-   async function openIosDdtPdf(doc) {
+   async function openIosDdtPdf(doc, triggerButton) {
      const { PDFDocument, StandardFonts, rgb } = await loadPdfLib();
      const pdf = await PDFDocument.create();
      const font = await pdf.embedFont(StandardFonts.Helvetica);
@@ -253,11 +253,27 @@
      const url = URL.createObjectURL(blob);
      const opened = window.open(url, '_blank');
      if (!opened) {
-       const button = document.createElement('button');
-       button.type = 'button';
-       button.textContent = 'Condividi PDF DDT';
-       Object.assign(button.style, { position: 'fixed', zIndex: 999999, right: '16px', bottom: 'calc(90px + env(safe-area-inset-bottom))', padding: '14px 18px', border: '0', borderRadius: '8px', background: '#1e3a8a', color: '#fff', font: '600 16px -apple-system, sans-serif', boxShadow: '0 2px 10px #0006' });
-       button.addEventListener('click', async () => {
+       const shareButton = triggerButton || document.createElement('button');
+       if (!triggerButton) {
+         shareButton.type = 'button';
+         shareButton.textContent = 'Condividi PDF DDT';
+         Object.assign(shareButton.style, { position: 'fixed', zIndex: 999999, right: '16px', bottom: 'calc(90px + env(safe-area-inset-bottom))', padding: '14px 18px', border: '0', borderRadius: '8px', background: '#1e3a8a', color: '#fff', font: '600 16px -apple-system, sans-serif', boxShadow: '0 2px 10px #0006' });
+       }
+       let pendingTimer;
+       const cleanup = () => {
+         shareButton.removeEventListener('click', sharePdfFromPrintButton, true);
+         document.removeEventListener('pointerdown', cancelOutside, true);
+         clearTimeout(pendingTimer);
+         if (shareButton.__ddtShareCleanup === cleanup) delete shareButton.__ddtShareCleanup;
+         if (!triggerButton) shareButton.remove();
+         URL.revokeObjectURL(url);
+       };
+       const cancelOutside = event => {
+         if (!shareButton.contains(event.target)) cleanup();
+       };
+       async function sharePdfFromPrintButton(event) {
+         event.stopImmediatePropagation();
+         cleanup();
          const file = new File([blob], 'DDT.pdf', { type: 'application/pdf' });
          try {
            if (navigator.share) {
@@ -271,12 +287,17 @@
              alert('Non riesco ad aprire il menu Condividi del PDF. Chiudi Ferrapp, riaprilo in Safari e riprova.');
            }
          }
-       });
-       document.body.appendChild(button);
+       }
+       if (triggerButton?.__ddtShareCleanup) triggerButton.__ddtShareCleanup();
+       shareButton.__ddtShareCleanup = cleanup;
+       shareButton.addEventListener('click', sharePdfFromPrintButton, true);
+       document.addEventListener('pointerdown', cancelOutside, true);
+       pendingTimer = setTimeout(cleanup, 120000);
+       if (!triggerButton) document.body.appendChild(shareButton);
      }
    }
 
-   function printViaIframe(html) {
+   function printViaIframe(html, triggerButton) {
      const iframe = document.createElement('iframe');
      iframe.style.cssText =
        'position:fixed;left:0;top:0;width:900px;height:1300px;border:0;' +
@@ -299,7 +320,7 @@
              iframe.contentWindow.requestAnimationFrame(() => {
                iframe.contentWindow.requestAnimationFrame(() => {
                  runAutoFit();
-                 openIosDdtPdf(iframe.contentDocument).catch(e => {
+                 openIosDdtPdf(iframe.contentDocument, triggerButton).catch(e => {
                    console.error('Errore PDF iPhone:', e);
                    iframe.contentWindow.print();
                  });
@@ -307,7 +328,7 @@
              });
            } catch (e) {
              runAutoFit();
-             openIosDdtPdf(iframe.contentDocument).catch(err => console.error('Errore PDF iPhone:', err));
+             openIosDdtPdf(iframe.contentDocument, triggerButton).catch(err => console.error('Errore PDF iPhone:', err));
            }
          }, 150);
          return;
@@ -346,6 +367,7 @@
    
    export async function printDDT(opts) {
     const { cart, invoiceNumber, client, extraFields } = opts || {};
+    const triggerButton = document.activeElement instanceof HTMLButtonElement ? document.activeElement : null;
     if (!cart) {
       alert('Nessun ordine da stampare');
       return;
@@ -393,5 +415,5 @@
     `;
   
     const finalHtml = '<!DOCTYPE html>' + doc.documentElement.outerHTML;
-    printViaIframe(finalHtml);
+    printViaIframe(finalHtml, triggerButton);
   }
