@@ -190,6 +190,80 @@
    
    }
    
+   async function loadPdfLib() {
+     if (window.PDFLib) return window.PDFLib;
+     if (!window._pdfLibPromise) {
+       window._pdfLibPromise = new Promise((resolve, reject) => {
+         const script = document.createElement('script');
+         script.src = new URL('assets/js/vendor/pdf-lib.min.js', window.location.href).href;
+         script.onload = () => resolve(window.PDFLib);
+         script.onerror = () => reject(new Error('Libreria PDF non caricata'));
+         document.head.appendChild(script);
+       });
+     }
+     return window._pdfLibPromise;
+   }
+
+   async function openIosDdtPdf(doc) {
+     const { PDFDocument, StandardFonts, rgb } = await loadPdfLib();
+     const pdf = await PDFDocument.create();
+     const font = await pdf.embedFont(StandardFonts.Helvetica);
+     const boldFont = await pdf.embedFont(StandardFonts.HelveticaBold);
+     const pages = [...doc.querySelectorAll('.page')];
+     const pageWidthPt = 595.276;
+     const pageHeightPt = 841.89;
+
+     for (const form of pages) {
+       const bounds = form.getBoundingClientRect();
+       const scale = pageWidthPt / bounds.width;
+       const page = pdf.addPage([pageWidthPt, pageHeightPt]);
+       const image = form.querySelector('img');
+       if (image?.src.startsWith('data:image/jpeg;base64,')) {
+         const bytes = Uint8Array.from(atob(image.src.split(',')[1]), c => c.charCodeAt(0));
+         const background = await pdf.embedJpg(bytes);
+         page.drawImage(background, { x: 0, y: 0, width: pageWidthPt, height: pageHeightPt });
+       }
+
+       form.querySelectorAll('input[type="text"]').forEach(el => {
+         if (!el.value) return;
+         const rect = el.getBoundingClientRect();
+         const style = doc.defaultView.getComputedStyle(el);
+         const size = (parseFloat(style.fontSize) || 12) * scale;
+         const activeFont = style.fontWeight === '700' ? boldFont : font;
+         const textWidth = activeFont.widthOfTextAtSize(el.value, size);
+         const left = (rect.left - bounds.left) * scale;
+         const top = (rect.top - bounds.top) * scale;
+         const x = style.textAlign === 'center' ? left + (rect.width * scale - textWidth) / 2 : left;
+         const y = pageHeightPt - top - (rect.height * scale + size) / 2;
+         page.drawText(el.value, { x, y, size, font: activeFont, color: rgb(0, 0, 0), maxWidth: rect.width * scale });
+       });
+
+       form.querySelectorAll('input[type="checkbox"]:checked').forEach(el => {
+         const rect = el.getBoundingClientRect();
+         const x = (rect.left - bounds.left) * scale;
+         const y = pageHeightPt - (rect.bottom - bounds.top) * scale;
+         const w = rect.width * scale;
+         const h = rect.height * scale;
+         page.drawLine({ start: { x, y }, end: { x: x + w, y: y + h }, thickness: 1.2 });
+         page.drawLine({ start: { x, y: y + h }, end: { x: x + w, y }, thickness: 1.2 });
+       });
+     }
+
+     const blob = new Blob([await pdf.save()], { type: 'application/pdf' });
+     const url = URL.createObjectURL(blob);
+     const opened = window.open(url, '_blank');
+     if (!opened) {
+       const link = document.createElement('a');
+       link.href = url;
+       link.target = '_blank';
+       link.rel = 'noopener';
+       link.textContent = 'Apri PDF DDT';
+       Object.assign(link.style, { position: 'fixed', zIndex: 999999, right: '16px', bottom: '16px', padding: '14px', background: '#1e3a8a', color: '#fff' });
+       document.body.appendChild(link);
+     }
+     setTimeout(() => URL.revokeObjectURL(url), 120000);
+   }
+
    function printViaIframe(html) {
      const iframe = document.createElement('iframe');
      iframe.style.cssText =
@@ -198,6 +272,7 @@
      document.body.appendChild(iframe);
    
      iframe.onload = () => {
+       const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
        const runAutoFit = () => {
          try {
            autoFitFonts(iframe.contentWindow, iframe.contentDocument);
@@ -205,6 +280,26 @@
            console.error('Errore auto-fit:', e);
          }
        };
+
+       if (isIOS) {
+         setTimeout(() => {
+           try {
+             iframe.contentWindow.requestAnimationFrame(() => {
+               iframe.contentWindow.requestAnimationFrame(() => {
+                 runAutoFit();
+                 openIosDdtPdf(iframe.contentDocument).catch(e => {
+                   console.error('Errore PDF iPhone:', e);
+                   iframe.contentWindow.print();
+                 });
+               });
+             });
+           } catch (e) {
+             runAutoFit();
+             openIosDdtPdf(iframe.contentDocument).catch(err => console.error('Errore PDF iPhone:', err));
+           }
+         }, 150);
+         return;
+       }
    
        setTimeout(() => {
          try {
