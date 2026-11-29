@@ -239,7 +239,8 @@
          const left = (rect.left - bounds.left) * scale;
          const top = (rect.top - bounds.top) * scale;
          const x = style.textAlign === 'center' ? left + (rect.width * scale - textWidth) / 2 : left;
-         const y = pageHeightPt - top - (rect.height * scale + size) / 2;
+         const verticalNudge = ['ditta', 'residenza'].includes(el.name) ? size * 0.15 : 0;
+         const y = pageHeightPt - top - (rect.height * scale + size) / 2 + verticalNudge;
          page.drawText(el.value, { x, y, size, font: activeFont, color: rgb(0, 0, 0), maxWidth: rect.width * scale });
        });
 
