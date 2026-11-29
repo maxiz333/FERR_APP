@@ -260,13 +260,16 @@
        button.addEventListener('click', async () => {
          const file = new File([blob], 'DDT.pdf', { type: 'application/pdf' });
          try {
-           if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+           if (navigator.share) {
              await navigator.share({ files: [file], title: 'DDT' });
            } else {
-             window.location.href = url;
+             alert('Safari su questo iPhone non consente di condividere il PDF. Prova ad aprire Ferrapp direttamente in Safari e ripeti la stampa.');
            }
          } catch (e) {
-           if (e.name !== 'AbortError') window.location.href = url;
+           if (e.name !== 'AbortError') {
+             console.error('Condivisione PDF non riuscita:', e);
+             alert('Non riesco ad aprire il menu Condividi del PDF. Chiudi Ferrapp, riaprilo in Safari e riprova.');
+           }
          }
        });
        document.body.appendChild(button);
