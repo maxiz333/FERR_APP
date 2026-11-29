@@ -253,15 +253,24 @@
      const url = URL.createObjectURL(blob);
      const opened = window.open(url, '_blank');
      if (!opened) {
-       const link = document.createElement('a');
-       link.href = url;
-       link.target = '_blank';
-       link.rel = 'noopener';
-       link.textContent = 'Apri PDF DDT';
-       Object.assign(link.style, { position: 'fixed', zIndex: 999999, right: '16px', bottom: '16px', padding: '14px', background: '#1e3a8a', color: '#fff' });
-       document.body.appendChild(link);
+       const button = document.createElement('button');
+       button.type = 'button';
+       button.textContent = 'Condividi PDF DDT';
+       Object.assign(button.style, { position: 'fixed', zIndex: 999999, right: '16px', bottom: 'calc(90px + env(safe-area-inset-bottom))', padding: '14px 18px', border: '0', borderRadius: '8px', background: '#1e3a8a', color: '#fff', font: '600 16px -apple-system, sans-serif', boxShadow: '0 2px 10px #0006' });
+       button.addEventListener('click', async () => {
+         const file = new File([blob], 'DDT.pdf', { type: 'application/pdf' });
+         try {
+           if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+             await navigator.share({ files: [file], title: 'DDT' });
+           } else {
+             window.location.href = url;
+           }
+         } catch (e) {
+           if (e.name !== 'AbortError') window.location.href = url;
+         }
+       });
+       document.body.appendChild(button);
      }
-     setTimeout(() => URL.revokeObjectURL(url), 120000);
    }
 
    function printViaIframe(html) {
