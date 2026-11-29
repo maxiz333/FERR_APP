@@ -6,6 +6,11 @@
    import { getStampaSenzaNumero } from "../../data/impostazioni-repository.js";
    import { getClientByKey } from "../../data/client-repository.js";
 
+   let lastActivatedButton = null;
+   document.addEventListener('click', event => {
+     lastActivatedButton = event.target.closest?.('button') || null;
+   }, true);
+
    const TEMPLATE_PATH = 'templates/ddt-template.html';
    const MAX_ROWS = 23;
    
@@ -253,19 +258,17 @@
      const url = URL.createObjectURL(blob);
      const opened = window.open(url, '_blank');
      if (!opened) {
-       const shareButton = triggerButton || document.createElement('button');
        if (!triggerButton) {
-         shareButton.type = 'button';
-         shareButton.textContent = 'Condividi PDF DDT';
-         Object.assign(shareButton.style, { position: 'fixed', zIndex: 999999, right: '16px', bottom: 'calc(90px + env(safe-area-inset-bottom))', padding: '14px 18px', border: '0', borderRadius: '8px', background: '#1e3a8a', color: '#fff', font: '600 16px -apple-system, sans-serif', boxShadow: '0 2px 10px #0006' });
+         console.error('Tasto stampa non disponibile per la condivisione PDF.');
+         return;
        }
+       const shareButton = triggerButton;
        let pendingTimer;
        const cleanup = () => {
          shareButton.removeEventListener('click', sharePdfFromPrintButton, true);
          document.removeEventListener('pointerdown', cancelOutside, true);
          clearTimeout(pendingTimer);
          if (shareButton.__ddtShareCleanup === cleanup) delete shareButton.__ddtShareCleanup;
-         if (!triggerButton) shareButton.remove();
          URL.revokeObjectURL(url);
        };
        const cancelOutside = event => {
@@ -293,7 +296,6 @@
        shareButton.addEventListener('click', sharePdfFromPrintButton, true);
        document.addEventListener('pointerdown', cancelOutside, true);
        pendingTimer = setTimeout(cleanup, 120000);
-       if (!triggerButton) document.body.appendChild(shareButton);
      }
    }
 
@@ -367,7 +369,7 @@
    
    export async function printDDT(opts) {
     const { cart, invoiceNumber, client, extraFields } = opts || {};
-    const triggerButton = document.activeElement instanceof HTMLButtonElement ? document.activeElement : null;
+    const triggerButton = document.activeElement instanceof HTMLButtonElement ? document.activeElement : lastActivatedButton;
     if (!cart) {
       alert('Nessun ordine da stampare');
       return;
