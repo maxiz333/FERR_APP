@@ -717,6 +717,11 @@ Modale centrale, colori per stato, beep, notifica nativa.
 | 🔴 | Rosso | 6-12 mesi |
 | 🟣 | Viola | 12+ mesi |
 
+Le soglie sono calcolate in periodi di 30 giorni: verde 0–29 giorni, giallo 30–89, arancione 90–179, rosso 180–359, viola da 360 giorni.
+Il conteggio usa `priceLastChangedAt` e riparte quando viene modificato il prezzo dell'articolo; una vendita allo stesso prezzo non lo azzera. Il grigio resta finché mancano la verifica (`priceVerified`) o una data valida.
+
+Dal 29/11/2026 il tooltip mostra i giorni interi trascorsi e la data e ora dell'ultima modifica, per esempio: `Ultima modifica prezzo: 17 giorni fa (12/11/2026, 10:35) — verificato di recente`. Sotto le 24 ore mostra `meno di un giorno fa`. La scheda prodotto usa la stessa logica condivisa di banco, ufficio e cassa.
+
 #### Dove
 - Carrello banco
 - Righe ordine ufficio

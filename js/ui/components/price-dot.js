@@ -12,21 +12,27 @@ export function getPriceDotInfo(article) {
     if (!article) return { cls: "gray", label: "Articolo non trovato" };
   
     const verified = article.priceVerified === true;
-    const lastChange = Number(article.priceLastChangedAt) || 0;
+    const lastChange = Number(article.priceLastChangedAt);
+    const changedAt = new Date(lastChange);
   
     // ⚫ Mai verificato
-    if (!verified || !lastChange) {
+    if (!verified || !Number.isFinite(lastChange) || lastChange <= 0 || Number.isNaN(changedAt.getTime())) {
       return { cls: "gray", label: "Prezzo mai verificato" };
     }
   
-    const days = (Date.now() - lastChange) / (24 * 60 * 60 * 1000);
-    const months = days / 30;
+    // Giorni interi trascorsi; le soglie restano quelle originali (mesi di 30 giorni).
+    const days = Math.max(0, Math.floor((Date.now() - lastChange) / (24 * 60 * 60 * 1000)));
+    const elapsed = days === 0 ? "meno di un giorno fa" : days === 1 ? "1 giorno fa" : `${days} giorni fa`;
+    const date = changedAt.toLocaleString("it-IT", {
+      day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit"
+    });
+    const label = `Ultima modifica prezzo: ${elapsed} (${date})`;
   
-    if (months < 1)  return { cls: "green",  label: "Verificato di recente (0-1 mese)" };
-    if (months < 3)  return { cls: "yellow", label: "Invariato da 1 mese — da controllare" };
-    if (months < 6)  return { cls: "orange", label: "Invariato da 3 mesi — da aggiornare" };
-    if (months < 12) return { cls: "red",    label: "Invariato da 6 mesi — urgente" };
-    return { cls: "purple", label: "Invariato da 12+ mesi — critico" };
+    if (days < 30)  return { cls: "green",  label: `${label} — verificato di recente` };
+    if (days < 90)  return { cls: "yellow", label: `${label} — da controllare` };
+    if (days < 180) return { cls: "orange", label: `${label} — da aggiornare` };
+    if (days < 360) return { cls: "red",    label: `${label} — urgente` };
+    return { cls: "purple", label: `${label} — critico` };
   }
   
   /**

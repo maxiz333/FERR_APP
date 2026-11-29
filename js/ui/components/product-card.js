@@ -9,6 +9,7 @@
     addPriceToHistory
   } from "../../data/article-repository.js";
   import { searchArticles, updateArticleInCache } from "../../domain/article-service.js";
+  import { getPriceDotInfo } from "./price-dot.js";
   
   export const ProductCard = (() => {
     let overlayEl = null;
@@ -79,19 +80,6 @@
       return ["KG", "MT", "MQ"].includes(currentUnit());
     }
   
-    function getPriceDot() {
-      if (!current.priceVerified || !current.priceLastChangedAt) {
-        return { cls: "gray", label: "Mai verificato" };
-      }
-      const days = (Date.now() - current.priceLastChangedAt) / (24 * 60 * 60 * 1000);
-      const months = days / 30;
-      if (months < 1)  return { cls: "green",  label: "Verificato di recente (0-1 mese)" };
-      if (months < 3)  return { cls: "yellow", label: "Da controllare (1 mese)" };
-      if (months < 6)  return { cls: "orange", label: "Da aggiornare (3 mesi)" };
-      if (months < 12) return { cls: "red",    label: "Urgente (6 mesi)" };
-      return { cls: "purple", label: "Critico (12+ mesi)" };
-    }
-  
     function historyEntries() {
       const h = current.priceHistory || {};
       return Object.entries(h)
@@ -107,7 +95,7 @@
     function render() {
       if (overlayEl) overlayEl.remove();
   
-      const dot = getPriceDot();
+      const dot = getPriceDotInfo(current);
       const hist = historyEntries();
       const correlati = Array.isArray(current.correlati) ? current.correlati : [];
       const scaglioni = Array.isArray(current.scaglioni) ? current.scaglioni : [];
