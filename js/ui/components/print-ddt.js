@@ -142,13 +142,12 @@
      const pageWidth = pageEl.getBoundingClientRect().width;
      if (!pageWidth) return;
    
-     const measurer = doc.createElement('span');
-     measurer.style.cssText =
-       'position:absolute;visibility:hidden;white-space:nowrap;' +
-       'top:-9999px;left:-9999px;pointer-events:none;';
-     doc.body.appendChild(measurer);
+     const measureCanvas = doc.createElement('canvas');
+     const measureContext = measureCanvas.getContext('2d');
+     if (!measureContext) return;
    
      const inputs = doc.querySelectorAll('input[type="text"]');
+     const fittedFontSizes = [];
    
      inputs.forEach(el => {
        const text = el.value;
@@ -160,35 +159,35 @@
        const cs = win.getComputedStyle(el);
        const padL = parseFloat(cs.paddingLeft) || 0;
        const padR = parseFloat(cs.paddingRight) || 0;
+       const isUnitField = /^r\d+_um$/.test(el.name);
    
-    // 🆕 Margine di sicurezza 8% (min 10px) — compatibile Win 8 / 10 / 11
-    const safetyMargin = Math.max(10, rect.width * 0.08);
+    // Margine di sicurezza 8%; minimo ridotto per la colonna U.M. stretta.
+    const safetyMargin = Math.max(isUnitField ? 2 : 10, rect.width * 0.08);
     const availableWidth = rect.width - padL - padR - safetyMargin;
        if (availableWidth <= 4) return;
    
-       measurer.style.fontFamily    = cs.fontFamily;
-       measurer.style.fontWeight    = cs.fontWeight;
-       measurer.style.fontStyle     = cs.fontStyle;
-       measurer.style.letterSpacing = cs.letterSpacing;
-       measurer.textContent = text;
-   
-       let fontSizePx = parseFloat(cs.fontSize) || 12;
+       let fontSizePx = isUnitField ? 18 : (parseFloat(cs.fontSize) || 12);
        const MIN_FONT = 3;
+       const letterSpacing = parseFloat(cs.letterSpacing) || 0;
+       const letterSpacingWidth = Math.max(0, text.length - 1) * letterSpacing;
    
        let safety = 200;
        while (safety-- > 0) {
-         measurer.style.fontSize = fontSizePx + 'px';
-         const w = measurer.getBoundingClientRect().width;
+         measureContext.font = `${cs.fontStyle} ${cs.fontWeight} ${fontSizePx}px ${cs.fontFamily}`;
+         const w = measureContext.measureText(text).width + letterSpacingWidth;
          if (w <= availableWidth) break;
          fontSizePx -= 0.5;
          if (fontSizePx < MIN_FONT) { fontSizePx = MIN_FONT; break; }
        }
    
        const fontCqw = (fontSizePx / pageWidth) * 100;
-       el.style.fontSize = fontCqw + 'cqw';
+       fittedFontSizes.push([el, fontCqw + 'cqw']);
+     });
+
+     fittedFontSizes.forEach(([el, fontSize]) => {
+       el.style.fontSize = fontSize;
      });
    
-     measurer.remove();
    }
    
    function printViaIframe(html) {
@@ -230,6 +229,11 @@
        }, 400);
      };
    
+     const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+     if (isIOS) {
+       const iosPrintStyle = '<style>@media print { .page { width: 100% !important; height: auto !important; aspect-ratio: 707 / 1000 !important; } }</style>';
+       html = html.replace('</head>', `${iosPrintStyle}</head>`);
+     }
      iframe.srcdoc = html;
    }
    
