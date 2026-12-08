@@ -1060,3 +1060,101 @@
   justify-content: center !important;
   background: rgba(0, 0, 0, 0.85) !important;
 }
+.compare-inline-trigger { width:100%; min-height:44px; margin-block:12px; color:var(--text-primary,#eee); border:2px solid #42a970; font-weight:750; }
+.compare-inline { width:100%; min-width:0; margin-bottom:18px; padding:12px; border:1px solid #72807b; border-radius:12px; }
+.compare-inline-tools { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.compare-inline button, .compare-inline input { min-height:44px; }
+.compare-inline-diff { display:flex; align-items:center; gap:6px; }
+.compare-inline-picker input { width:100%; min-width:0; padding:7px; font-size:16px; }
+.compare-inline-picker { margin-top:8px; }
+.compare-inline-results { display:grid; gap:4px; max-height:220px; overflow:auto; }
+.compare-inline-results button { text-align:start; white-space:normal; overflow-wrap:anywhere; }
+.compare-inline-results small { display:block; opacity:.8; }
+.compare-inline-status { margin:4px 0; }
+.compare-inline-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); gap:10px; }
+.compare-inline-card { min-width:0; border:1px solid #72807b; padding:10px; border-radius:8px; overflow-wrap:anywhere; display:flex; flex-direction:column; align-items:flex-start; }
+.compare-inline-card h3 { margin:0 0 4px; }
+.compare-inline-specs { white-space:pre-wrap; line-height:1.55; }
+.compare-inline-price { margin:auto 0 0; font-size:1.25rem; font-weight:750; color:inherit; }
+.compare-inline .is-different { border-inline-start:3px solid #c29800; padding-inline-start:6px; }
+
+.compare-inline-trigger { background:#17322a; color:#b9f4d0; border-color:#70ca95; }
+.compare-inline { overflow:hidden; background:var(--bg-card,#17171a); }
+.compare-inline-tools .btn { padding-inline:10px; white-space:normal; }
+.compare-inline-picker input { background:var(--bg-input,#171b1a); border:1px solid #72807b; color:var(--text-primary,#eee); border-radius:8px; }
+.compare-inline-grid {
+  display:flex; flex-wrap:nowrap; align-items:stretch; max-width:100%;
+  overflow-x:auto; overflow-y:hidden; padding:2px 2px 12px;
+  overscroll-behavior-x:contain; scroll-snap-type:x proximity;
+}
+.compare-inline-card {
+  flex:0 0 clamp(186px,55vw,290px); max-width:290px; min-width:0;
+  align-items:stretch; scroll-snap-align:start;
+}
+.compare-inline-card-head { display:flex; align-items:flex-start; gap:4px; justify-content:space-between; }
+.compare-inline-card-head h3 { font-size:1rem; line-height:1.28; overflow-wrap:anywhere; }
+.compare-inline-card-head button { flex:0 0 auto; min-width:32px; min-height:36px; padding:2px 7px; }
+.compare-add-card { min-height:112px; border-style:dashed; background:#14241c; color:#b9f4d0; justify-content:center; text-align:center; font-weight:700; gap:6px; }
+.compare-add-card small { font-size:.8rem; }
+.compare-inline-price { color:#80d2a3; }
+
+.compare-picker-dialog {
+  width:min(440px,calc(100vw - 24px)); max-height:72dvh;
+  border:1px solid #72807b; border-radius:12px; padding:0;
+  background:var(--bg-card,#202322); color:var(--text-primary,#eee);
+}
+.compare-picker-dialog::backdrop { background:#0009; }
+.compare-picker-surface { padding:12px; }
+.compare-picker-header { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+.compare-picker-header h3 { margin:0; font-size:1.04rem; }
+.compare-picker-dialog button { min-height:44px; }
+.compare-picker-dialog .compare-inline-results { display:grid; overflow:auto; max-height:46dvh; }
+.compare-picker-dialog input[type="search"] {
+  width:100%; min-height:44px; font-size:16px; padding:7px 10px;
+  background:var(--bg-input,#171b1a); border:1px solid #72807b; color:inherit; border-radius:8px;
+}
+
+/* Fer App’s comparison palette, scoped to this feature. */
+.compare-inline { background:#111; border-color:#9c7d20; border-radius:14px; padding:12px; }
+.compare-inline-tools > button {
+  background:#242015; color:#ffe15b; border:1px solid #a68b29;
+  border-radius:10px; font-size:.86rem; font-weight:750;
+}
+.compare-inline-tools > button:first-child { background:#ffcb0b; color:#161306; border-color:#ffcb0b; }
+.compare-inline-tools > button:focus-visible, .compare-picker-dialog button:focus-visible { outline:2px solid #ffd54b; outline-offset:2px; }
+.compare-inline-card:not(.compare-add-card) { background:#171717; border-color:#5c5032; }
+.compare-inline-card.compare-add-card {
+  flex:0 0 clamp(186px,55vw,290px); min-height:clamp(245px,44dvh,360px);
+  flex-direction:column; align-items:center; justify-content:center;
+  border:1px dashed #7ccf9d; border-radius:11px; background:#14241c; color:#c8f4d8;
+}
+.compare-picker-dialog { background:#141414; color:#f0ede0; border-color:#d3ab32; box-shadow:0 20px 55px #000b; }
+.compare-picker-dialog::backdrop { background:#000b; }
+.compare-picker-dialog .compare-picker-header { padding-bottom:9px; border-bottom:1px solid #55451c; }
+.compare-picker-dialog h3 { color:#ffda4a; }
+.compare-picker-dialog .compare-inline-results button {
+  background:#1e1c17; color:#f4efdd; border:1px solid #524623; border-radius:8px;
+  padding:10px 12px; font-size:.91rem; line-height:1.35;
+}
+.compare-picker-dialog .compare-inline-results button:hover:not(:disabled) { background:#302710; border-color:#cfaa33; }
+.compare-picker-dialog .compare-inline-results button:disabled { opacity:.58; }
+.compare-picker-dialog input[type="search"] { background:#101010; border-color:#836b23; color:#f4efdd; }
+.compare-picker-dialog input[type="search"]:focus { border-color:#ffce38; outline:2px solid #ffce3855; }
+
+/* A single action row, and matching centered pickers in Banco. */
+.compare-inline-tools { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; align-items:stretch; }
+.compare-inline-tools > .btn { min-width:0; padding:6px; line-height:1.2; text-align:center; }
+dialog.compare-picker-dialog {
+  position:fixed; inset:0; margin:auto; box-sizing:border-box;
+  width:min(440px,calc(100vw - 24px)); height:fit-content;
+  max-height:72vh; max-height:72dvh; overflow:auto;
+}
+
+.compare-inline-cart-action { min-height:36px; margin-top:5px; }
+.compare-inline .compare-inline-to-cart {
+  min-height:36px; max-width:100%; padding:4px 8px; border:1px solid #a68b29;
+  border-radius:8px; background:#242015; color:#ffe15b; font-size:.8rem;
+  font-weight:750; line-height:1.2; white-space:normal;
+}
+.compare-inline .compare-inline-to-cart:disabled { opacity:.55; cursor:wait; }
+.compare-inline .compare-inline-to-cart:focus-visible { outline:2px solid #ffd54b; outline-offset:2px; }

@@ -9,7 +9,7 @@
    import { openCutCalculator } from "../components/cut-calculator.js";
    import { openModal } from "../components/modal.js";
    import { openClientPicker } from "../components/client-picker.js";
-   import { getArticleFromCache } from "../../domain/article-service.js";
+   import { getArticleFromCache, searchArticles } from "../../domain/article-service.js";
    import {
     setCart, getCart, getLines, subscribe,
     createLineFromArticle, computeLine, computeTotals,
@@ -170,30 +170,104 @@ let _isSending = false;           // 🆕 Blocco anti-doppio click per l'invio
        return;
      }
 
-     await markOrderAsModified();
-   
-     // Controlla se l'articolo è già presente (match per articleId)
-     const existing = getLines().find(l => l.articleId === article.key);
-   
-     if (existing) {
-       // Incrementa quantità
-       const newQty = (Number(existing.qty) || 0) + 1;
-       const updated = computeLine({ ...existing, qty: newQty });
-       await updateLine(_cartId, existing.id, {
-         qty: updated.qty,
-         lineTotal: updated.lineTotal,
-         discountAmount: updated.discountAmount
-       });
-       showToast(`+1 ${article.description} (${newQty})`, "success");
-     } else {
-       // Nuova riga
-       const lineId = newLineId();
-       const line = computeLine(createLineFromArticle(article, _user));
-       await addLine(_cartId, lineId, line);
-       showToast(`+ ${article.description}`, "success");
+     const cartId = _cartId;
+     const epoch = cartChangeEpoch;
+     const user = _user;
+     const sameCart = () => _cartId === cartId && _user === user && !cartChanges && epoch === cartChangeEpoch;
+     if (!sameCart()) return;
+     const key = cartArticleKey(cartId,article);
+     if (comparisonAdds.has(key)) {
+       showToast("Attendi l’aggiunta già in corso.", "info");
+       return;
+     }
+     const operation = {cartId,article,saved:false};
+     comparisonAdds.set(key,operation);
+     try {
+       await markOrderAsModified(cartId,sameCart);
+       if (!sameCart()) return;
+       const existing = getLines().find(l => l.articleId === article.key);
+       if (existing) {
+         const newQty = (Number(existing.qty) || 0) + 1;
+         const updated = computeLine({ ...existing, qty: newQty });
+         await updateLine(cartId, existing.id, {
+           qty: updated.qty,
+           lineTotal: updated.lineTotal,
+           discountAmount: updated.discountAmount
+         });
+         showToast(`+1 ${article.description} (${newQty})`, "success");
+       } else {
+         await addStandardCartLine(cartId,article,user);
+         operation.saved = true;
+         if (sameCart()) {
+           settleComparisonAdds(cartId,getLines());
+           showToast(`+ ${article.description}`, "success");
+         }
+       }
+     } finally {
+       if (!operation.saved) comparisonAdds.delete(key);
      }
    }
    
+// A comparison can add a missing line, but must never increment an existing one.
+const comparisonAdds = new Map();
+let cartChanges = 0;
+let cartChangeEpoch = 0;
+async function duringCartChange(action) {
+  cartChanges++;
+  cartChangeEpoch++;
+  try { return await action(); }
+  finally { cartChanges--; }
+}
+const comparisonCode = value => String(value ?? "").trim().toLowerCase();
+function cartArticleKey(cartId,article) {
+  return JSON.stringify([cartId,comparisonCode(article.code) || article.key]);
+}
+async function addStandardCartLine(cartId,article,user) {
+  const line = computeLine(createLineFromArticle(article,user));
+  await addLine(cartId,newLineId(),line);
+}
+function comparisonHasLine(lines, article) {
+  const code = comparisonCode(article.code);
+  return lines.some(line => line.articleId === article.key || (code && comparisonCode(line.code) === code));
+}
+function comparisonCartIsWritable(cartId, user) {
+  const meta = getCart()?.meta;
+  return Boolean(cartId && cartId === _cartId && user && user === _user && !_isSending && !cartChanges
+    && (!meta?.id || meta.id === cartId) && ["modifica","sbloccato"].includes(meta?.status));
+}
+function settleComparisonAdds(cartId, lines) {
+  for (const [key, request] of comparisonAdds) {
+    if (request.cartId === cartId && request.saved && comparisonHasLine(lines, request.article)) {
+      comparisonAdds.delete(key);
+    }
+  }
+}
+async function addMissingFromComparison(boundCartId, articleKey) {
+  const user = _user;
+  const article = getArticleFromCache(articleKey);
+  const epoch = cartChangeEpoch;
+  const canWrite = () => epoch === cartChangeEpoch && comparisonCartIsWritable(boundCartId,user)
+    && !comparisonHasLine(getLines(),article);
+  if (!article || !canWrite()) return false;
+  const key = cartArticleKey(boundCartId,article);
+  if (comparisonAdds.has(key)) return false;
+  const request = {cartId:boundCartId,article,saved:false};
+  comparisonAdds.set(key,request);
+  try {
+    await markOrderAsModified(boundCartId,canWrite);
+    if (!canWrite()) return false;
+    await addStandardCartLine(boundCartId,article,user);
+    request.saved = true;
+    if (_cartId === boundCartId) {
+      settleComparisonAdds(boundCartId,getLines());
+      showToast(`+ ${article.description}`, "success");
+    }
+    return true;
+  } finally {
+    if (!request.saved) comparisonAdds.delete(key);
+  }
+}
+
    /* ============================================
       AZIONI SU UNA RIGA
       ============================================ */
@@ -373,6 +447,7 @@ let _isSending = false;           // 🆕 Blocco anti-doppio click per l'invio
       
         const cart = getCart();
         const lines = getLines();
+        settleComparisonAdds(_cartId,lines);
         
         // 🆕 LAVORO A — in banco il più recente sta in cima
         lines.sort((a, b) => {
@@ -385,6 +460,7 @@ let _isSending = false;           // 🆕 Blocco anti-doppio click per l'invio
         updateClientBar(cart);
       
         if (lines.length === 0) {
+          CompareArticles.close();
           area.innerHTML = `
             <div class="cart-empty">
               <div class="cart-empty-icon">🛒</div>
@@ -549,7 +625,19 @@ let _isSending = false;           // 🆕 Blocco anti-doppio click per l'invio
         </div>
       `;
       
-        area.innerHTML = linesHtml + noteHtml;
+        area.innerHTML = linesHtml + noteHtml
+          + '<button type="button" class="btn compare-inline-trigger" aria-expanded="false" aria-controls="cart-compare-mount">Confronta articoli</button><div id="cart-compare-mount"></div>';
+        const compareMount = area.querySelector('#cart-compare-mount');
+        CompareArticles.remount(compareMount, _cartId, lines.slice());
+        area.querySelector('.compare-inline-trigger').addEventListener('click', () => {
+          const boundCartId = _cartId;
+          CompareArticles.toggle({
+            mount: compareMount, cartKey: boundCartId, cartLines: getLines().slice(),
+            getArticle: getArticleFromCache,
+            search: (term, limit) => searchArticles(term, limit, 0).results,
+            addToCart: (art) => addMissingFromComparison(boundCartId, art.key),
+          });
+        });
       
         area.querySelectorAll(".cart-line").forEach(el => {
           const lineId = el.dataset.lineId;
@@ -1360,6 +1448,9 @@ async function handleBolClick() {
  * riattacca il listener al NUOVO carrello, e renderizza.
  */
 async function switchToNewCart() {
+  return duringCartChange(() => switchToNewCartInternal());
+}
+async function switchToNewCartInternal() {
   // 🆕 Reset tasti aperti
   _openActionsLines.clear();
 
@@ -1399,8 +1490,8 @@ async function switchToNewCart() {
 /**
  * Segna l'ordine come "modificato" per la matita permanente.
  */
-async function markOrderAsModified() {
-  if (!_cartId) return;
+async function markOrderAsModified(boundCartId = _cartId, canWrite = () => true) {
+  if (!boundCartId || boundCartId !== _cartId) return;
 
   const cart = getCart();
   const status = cart?.meta?.status;
@@ -1414,11 +1505,12 @@ async function markOrderAsModified() {
 
   try {
     const { db, ref, update } = await import("../../core/firebase-init.js");
-    await update(ref(db, `activeCarts/${_cartId}/meta`), {
+    if (boundCartId !== _cartId || !canWrite()) return;
+    await update(ref(db, `activeCarts/${boundCartId}/meta`), {
       wasModified: true,
       updatedAt: Date.now()
     });
-    console.log("📝 Ordine marcato wasModified:", _cartId);
+    console.log("📝 Ordine marcato wasModified:", boundCartId);
   } catch (err) {
     console.error("Errore markOrderAsModified:", err);
   }
@@ -1429,6 +1521,9 @@ async function markOrderAsModified() {
  * Usato dal pulsante "Sblocca e modifica".
  */
 async function switchToCart(cartId) {
+  return duringCartChange(() => switchToCartInternal(cartId));
+}
+async function switchToCartInternal(cartId) {
   // 🆕 Reset tasti aperti
   _openActionsLines.clear();
 
