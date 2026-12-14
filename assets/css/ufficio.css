@@ -1470,6 +1470,15 @@ body {
     transition: color 0.15s ease;
   }
   .uff-line-idx:hover { text-decoration: underline; color: #fde047; }
+  .uff-line-idx.is-banco-checked { position: relative; }
+  .uff-line-idx.is-banco-checked::after {
+    content: "";
+    position: absolute;
+    inset: -1px -3px;
+    border: 1px solid var(--primary, #facc15);
+    border-radius: 999px;
+    pointer-events: none;
+  }
   
   .uff-line-actions {
     grid-column: 1 / -1;

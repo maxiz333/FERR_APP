@@ -20,8 +20,8 @@
   import {
     createCart, loadCart, listenCart, listenAllCarts, getCurrentCartId,
     setCurrentCartId, addLine, updateLine, deleteLine, updateTotals,
-    updateNote, updateClient,
-    updateStatus, lockCart, updateLineLock,
+    updateNote, updateClient, markCartAsModified,
+    updateStatus, sendFromBanco, saveDraftBancoChecks, bancoReviewContentKey, validBancoCheckedIds, lockCart, updateLineLock,
     generateOrderCode, getOrderTimestamp
   } from "../../data/cart-repository.js";
   import {
@@ -1118,20 +1118,57 @@ async function saveOrderNote(text) {
  * Apre la modale di riepilogo ordine.
  * Mostra tutte le righe con checkbox + "spunta tutto".
  */
+function summaryLines(cart) {
+  // Usa la chiave Firebase, non un eventuale vecchio id nel contenuto della riga.
+  return Object.entries(cart?.lines || {}).map(([id, line]) => ({ ...line, id }));
+}
+
+const draftCheckPending = new Set();
+
+function waitForDraftCheckBeforeSending() {
+  if (!draftCheckPending.has(_cartId)) return false;
+  showToast("Attendi il salvataggio delle spunte prima di inviare.", "info");
+  return true;
+}
+
+function metaForReview(cart) {
+  return { ...cart?.meta, reviewKey: bancoReviewContentKey(cart), bancoCheckedLineIds: validBancoCheckedIds(cart) };
+}
+
 function openSummaryModal() {
-  const lines = getLines();
+  if (waitForDraftCheckBeforeSending()) return;
+  const cart = getCart();
+  const lines = summaryLines(cart);
 
   if (lines.length <= 1) {
     showToast("Il riepilogo serve da 2 articoli in su", "info");
     return;
   }
 
-  const cart = getCart();
   const clientName = cart?.meta?.clientName || "Cliente 1";
+  const cartId = _cartId;
+  const meta = metaForReview(cart);
+  const { revision, reviewKey } = SummaryModal.getChecks(cartId, meta, lines);
 
   SummaryModal.open({
     lines,
     clientName,
+    cartId,
+    meta,
+    onDraftChange: cart?.meta?.status === "bozza" ? async (changes) => {
+      draftCheckPending.add(cartId);
+      try {
+        return await saveDraftBancoChecks(cartId, revision, changes, reviewKey);
+      } catch (error) {
+        const message = error?.code === "banco/stale-order"
+          ? error.message
+          : "Spunte non salvate. Riprova quando torna la connessione.";
+        showToast(message, "error");
+        throw new Error(message);
+      } finally {
+        draftCheckPending.delete(cartId);
+      }
+    } : null,
     onConfirm: () => {
       showToast("✅ Ordine verificato! Ora premi UFF. o CONFERMA", "success");
     }
@@ -1160,6 +1197,7 @@ function wireActionButtons() {
  */
 
 async function sendDraftToOffice() {
+  if (waitForDraftCheckBeforeSending()) return;
   if (isEmpty()) {
     showToast("Carrello vuoto, niente da inviare", "error");
     return;
@@ -1172,9 +1210,9 @@ async function sendDraftToOffice() {
   try {
     await waitForArticlesDownload();
 
-    // 🆕 Usa il nuovo updateStatus con il meta locale
     const currentCart = getCart();
-    await updateStatus(_cartId, "bozza", currentCart ? currentCart.meta : null);
+    const checks = SummaryModal.getChecks(_cartId, metaForReview(currentCart), summaryLines(currentCart));
+    await sendFromBanco(_cartId, "bozza", currentCart?.meta?.status || "modifica", checks);
 
     const hasCode = currentCart?.meta?.orderCode;
     if (!hasCode) {
@@ -1191,6 +1229,10 @@ async function sendDraftToOffice() {
     console.log("📤 Bozza inviata e verificata:", _cartId);
   } catch (e) {
     console.error("Errore invio bozza:", e);
+    if (e.code === "banco/stale-order") {
+      showToast(e.message, "error");
+      return;
+    }
     alert("⚠️ Errore di rete: la bozza NON è stata inviata.\nControlla la connessione e riprova.");
   } finally {
     _isSending = false;
@@ -1203,6 +1245,7 @@ async function sendDraftToOffice() {
  * Chiude il carrello e ne crea uno nuovo vuoto.
  */
 async function confirmOrder() {
+  if (waitForDraftCheckBeforeSending()) return;
   if (isEmpty()) {
     showToast("Carrello vuoto, niente da inviare", "error");
     return;
@@ -1225,8 +1268,8 @@ async function confirmOrder() {
     const currentStatus = cart?.meta?.status || "modifica";
     const finalStatus = currentStatus === "bozza" ? "in_arrivo" : "nuovo";
 
-    // 🆕 Usa il nuovo updateStatus con il meta locale
-    await updateStatus(_cartId, finalStatus, cart ? cart.meta : null);
+    const checks = SummaryModal.getChecks(_cartId, metaForReview(cart), summaryLines(cart));
+    await sendFromBanco(_cartId, finalStatus, currentStatus, checks);
 
     const hasCode = cart?.meta?.orderCode;
     if (!hasCode) {
@@ -1245,6 +1288,10 @@ async function confirmOrder() {
     await switchToNewCart();
   } catch (e) {
     console.error("Errore conferma ordine:", e);
+    if (e.code === "banco/stale-order") {
+      showToast(e.message, "error");
+      return;
+    }
     alert("⚠️ Errore di rete: l'ordine NON è stato inviato.\nControlla la connessione e riprova.");
   } finally {
     _isSending = false;
@@ -1504,12 +1551,8 @@ async function markOrderAsModified(boundCartId = _cartId, canWrite = () => true)
   if (cart?.meta?.wasModified === true) return;
 
   try {
-    const { db, ref, update } = await import("../../core/firebase-init.js");
     if (boundCartId !== _cartId || !canWrite()) return;
-    await update(ref(db, `activeCarts/${boundCartId}/meta`), {
-      wasModified: true,
-      updatedAt: Date.now()
-    });
+    await markCartAsModified(boundCartId, () => boundCartId === _cartId && canWrite());
     console.log("📝 Ordine marcato wasModified:", boundCartId);
   } catch (err) {
     console.error("Errore markOrderAsModified:", err);

@@ -50,7 +50,8 @@ function renderEye(seenBy) {
     const status = order.status || "modifica";
     const banner = statusBanner(status);
     const date = formatDate(order.createdAt);
-    const lines = Object.entries(order.lines || {}).map(([id, l]) => ({ id, ...l }));
+    const checkedLineIds = new Set(Array.isArray(order.bancoCheckedLineIds) ? order.bancoCheckedLineIds : []);
+    const lines = Object.entries(order.lines || {}).map(([id, l]) => ({ id, ...l, _checkedAtBanco: checkedLineIds.has(id) }));
   
     // 🔑 LOCK SOLO SE STATO = "fatto"
     const isLocked = status === "fatto";
@@ -217,7 +218,7 @@ function renderEye(seenBy) {
           
           <div class="uff-line-prod">
             <div class="uff-line-title-wrap">
-              <button class="uff-line-idx" data-action="toggle-actions" data-order-id="${escapeHtml(orderId)}" data-line-id="${escapeHtml(line.id)}" title="Mostra/nascondi azioni">${idx + 1}.</button>
+              <button class="uff-line-idx${line._checkedAtBanco ? " is-banco-checked" : ""}" data-action="toggle-actions" data-order-id="${escapeHtml(orderId)}" data-line-id="${escapeHtml(line.id)}" title="Mostra/nascondi azioni"${line._checkedAtBanco ? ` aria-label="${idx + 1}. Spuntato al banco. Mostra/nascondi azioni"` : ""}>${idx + 1}.</button>
               <button class="uff-line-title pc-clickable" type="button"
                       data-action="product-card"
                       data-order-id="${escapeHtml(orderId)}"

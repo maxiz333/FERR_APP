@@ -13,6 +13,7 @@ import { renderOrders } from "../views/ufficio-view.js";
 import {
   listenAllCarts,
   updateStatus,
+  updateLineLock,
   updateLine,
   updateTotals,
   markCartAsModified,
@@ -23,7 +24,8 @@ import {
   updateClient,
   updateNote,
   createCart,
-  generateOrderCode
+  generateOrderCode,
+  validBancoCheckedIds
 } from "../../data/cart-repository.js";
 
 import {
@@ -192,6 +194,7 @@ let _calCurrentDate = new Date(); // Per gestire il mese visualizzato
           clientId: meta.clientId || null,
           // 🆕 Blocco 4 — occhio
           seenBy: meta.seenBy || null,
+          bancoCheckedLineIds: validBancoCheckedIds(c),
           lines: c.lines || {},
         };
       });
@@ -1368,14 +1371,6 @@ let _calCurrentDate = new Date(); // Per gestire il mese visualizzato
     input.focus();
   }
 
-   async function updateLineLock(orderId, isLocked) {
-     // Aggiorna isLocked direttamente nel meta
-     const { db, ref, update } = await import("../../core/firebase-init.js");
-     await update(ref(db, `activeCarts/${orderId}/meta`), {
-       isLocked: isLocked,
-       updatedAt: Date.now()
-     });
-   }
    /* ============================================
    CESTINO (Blocco 8) — Ufficio
    ============================================ */

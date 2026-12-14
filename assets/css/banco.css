@@ -1745,207 +1745,240 @@
    RIEPILOGO ORDINE v2 — stile vecchia app
    ============================================================ */
 
-   .summary-modal-v2 {
-    background: #1a1a1a;
-    border-radius: 12px;
-    width: 92vw;
-    max-width: 560px;
-    max-height: 90vh;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    box-shadow: 0 20px 60px rgba(0,0,0,0.7);
+  .fapp-modal-overlay.summary-overlay {
+    padding: 14px 0 0;
+    align-items: flex-end;
   }
-  
-  /* Header */
+  .summary-overlay .summary-modal-v2 {
+    width: min(100%, 900px);
+    height: calc(100vh - clamp(52px, 8vh, 85px));
+    height: calc(100dvh - clamp(52px, 8dvh, 85px));
+    max-height: none;
+    background: #0c0d0f;
+    border: 1px solid #2e3138;
+    border-bottom: 0;
+    border-radius: 17px 17px 0 0;
+    box-sizing: border-box;
+  }
   .smv2-header {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 10px;
-    padding: 14px 16px;
-    border-bottom: 1px solid #2a2a2a;
+    column-gap: 14px;
+    row-gap: 6px;
+    padding: 14px 16px 12px;
+    border-bottom: 2px solid #26282e;
+    background: #090a0c;
     flex-shrink: 0;
   }
   .smv2-client {
-    font-size: 1.15rem;
+    font-size: 1.1rem;
     font-weight: 800;
+    line-height: 1.18;
     color: #fff;
-    flex: 1;
+    overflow-wrap: anywhere;
   }
   .smv2-counter {
-    background: #facc15;
-    color: #0a0a0a;
-    font-weight: 900;
-    font-size: 0.85rem;
-    padding: 3px 10px;
-    border-radius: 20px;
-    letter-spacing: 0.5px;
-  }
-  .smv2-close {
-    background: transparent;
-    border: none;
-    color: #fff;
-    font-size: 1.2rem;
-    cursor: pointer;
-    padding: 4px 8px;
-    border-radius: 6px;
-    transition: background 0.15s ease;
-  }
-  .smv2-close:hover { background: rgba(255,255,255,0.08); }
-  
-  /* Box TOTALE ORDINE grande */
-  .smv2-totbox {
-    padding: 16px 20px;
-    background: #141414;
-    border-bottom: 1px solid #2a2a2a;
+    justify-self: end;
+    background: #242311;
+    color: #f9e45c;
+    border: 1px solid #75662a;
+    min-width: 44px;
     text-align: center;
-    flex-shrink: 0;
+    box-sizing: border-box;
+    font-weight: 800;
+    font-size: .84rem;
+    padding: 5px 9px;
+    border-radius: 999px;
+    font-variant-numeric: tabular-nums;
+  }
+  .smv2-totbox {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    padding: 8px 10px;
+    background: #14151b;
+    border: 1px solid #2a2d37;
+    border-radius: 10px;
   }
   .smv2-totlabel {
-    font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 2px;
-    color: #888;
-    text-transform: uppercase;
-    margin-bottom: 4px;
+    color: #a4acba;
+    font-size: .74rem;
+    font-weight: 800;
+    letter-spacing: .045em;
   }
   .smv2-totvalue {
-    font-size: 2rem;
+    color: #ffe75b;
+    font-size: clamp(1.05rem, 5.7vw, 1.45rem);
     font-weight: 900;
-    color: #facc15;
-    font-variant-numeric: tabular-nums;
     line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
   }
-  
-  /* Conta articoli */
+  .smv2-close {
+    justify-self: end;
+    width: 42px;
+    height: 42px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    border: 1px solid #3b414d;
+    background: #20232a;
+    color: #d3dae4;
+    font: inherit;
+    cursor: pointer;
+  }
+  .smv2-close:hover { background: #313640; }
   .smv2-countlines {
-    padding: 8px 20px 4px;
-    font-size: 0.85rem;
-    color: #888;
-    font-weight: 600;
-    flex-shrink: 0;
+    grid-column: 1 / -1;
+    font-size: .82rem;
+    color: #acb3bf;
+    line-height: 1.4;
+    padding-top: 1px;
   }
-  
-  /* Lista */
   .smv2-list {
     flex: 1 1 auto;
-    overflow-y: auto;
     min-height: 0;
-    padding: 4px 12px 8px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
-  
-  /* Riga articolo */
   .smv2-row {
+    position: relative;
     display: grid;
-    grid-template-columns: 32px 1fr auto;
+    grid-template-columns: 32px minmax(0, 1fr) minmax(0, auto);
     gap: 12px;
-    align-items: center;
-    padding: 12px 14px;
-    margin-bottom: 4px;
-    border-radius: 8px;
-    background: #232326;
+    align-items: start;
+    padding: 14px 16px;
+    border-bottom: 1px solid #252830;
+    min-height: 64px;
+    box-sizing: border-box;
+    background: #0e1014;
     cursor: pointer;
-    transition: background 0.15s ease;
+    transition: background .15s ease;
   }
-  .smv2-row:hover {
-    background: #2a2a2e;
-  }
+  .smv2-row:nth-child(odd) { background: #111318; }
+  .smv2-row:hover { background: #191c22; }
   .smv2-row.is-checked {
-    background: #16301d;
+    background: #132b22;
+    border-bottom-color: #244a39;
+    box-shadow: inset 4px 0 #31875d;
   }
-  
   .smv2-check {
-    width: 22px;
-    height: 22px;
-    accent-color: #22c55e;
+    appearance: none;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 32px;
+    height: 32px;
+    margin: 2px 0 0;
+    border: 2px solid #747d8a;
+    border-radius: 6px;
+    background: #191c22;
     cursor: pointer;
-    flex-shrink: 0;
   }
-  
-  .smv2-row-main {
-    min-width: 0;
+  .smv2-check:checked { background: #276344; border-color: #54c082; }
+  .smv2-check:checked::after {
+    content: "";
+    width: 7px;
+    height: 13px;
+    border: solid #fff;
+    border-width: 0 3px 3px 0;
+    transform: translateY(-1px) rotate(45deg);
   }
-  .smv2-row-code {
-    color: #facc15;
-    font-weight: 800;
-    font-size: 0.85rem;
-    font-family: monospace;
-    letter-spacing: 0.3px;
-    margin-bottom: 2px;
-  }
+  .summary-modal-v2 :focus-visible { outline: 2px solid #ffe75b; outline-offset: 3px; }
+  .smv2-row-main, .smv2-row-side { min-width: 0; }
   .smv2-row-desc {
-    font-size: 0.95rem;
-    font-weight: 700;
+    font-size: 1rem;
+    font-weight: 800;
     color: #fff;
     line-height: 1.25;
+    overflow-wrap: anywhere;
   }
-  
-  .smv2-row-price {
-    font-size: 0.92rem;
-    font-weight: 800;
-    color: #fff;
+  .smv2-row.is-checked .smv2-row-desc {
+    color: #cbf1df;
+    text-decoration: line-through;
+  }
+  .smv2-row-code {
+    color: #ffe75b;
+    font-size: .76rem;
+    font-weight: 650;
+    font-family: monospace;
+    margin-top: 4px;
+    overflow-wrap: anywhere;
+  }
+  .smv2-row-side {
     text-align: right;
-    white-space: nowrap;
+    max-width: min(37vw, 270px);
     font-variant-numeric: tabular-nums;
   }
-  
-  /* Footer */
+  .smv2-row-qty {
+    color: #ffe75b;
+    font-size: 1rem;
+    font-weight: 900;
+    line-height: 1.23;
+    overflow-wrap: anywhere;
+  }
+  .smv2-row.is-checked .smv2-row-qty { color: #ddcb5d; }
+  .smv2-row-price {
+    color: #8bd1ac;
+    font-size: .75rem;
+    font-weight: 750;
+    margin-top: 3px;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
   .smv2-footer {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 37fr) minmax(0, 60fr);
     gap: 10px;
-    padding: 14px 16px;
-    border-top: 1px solid #2a2a2a;
+    padding: 12px 14px max(12px, env(safe-area-inset-bottom));
+    border-top: 2px solid #26282e;
+    background: #090a0c;
     flex-shrink: 0;
   }
-  .smv2-btn-reset {
-    flex: 0 0 auto;
-    padding: 12px 18px;
-    background: transparent;
-    border: 1px solid #facc15;
-    color: #facc15;
-    border-radius: 8px;
-    font-weight: 800;
-    font-size: 0.9rem;
-    cursor: pointer;
+  .smv2-btn-reset, .smv2-btn-close {
+    min-width: 0;
+    min-height: 52px;
+    padding: 8px;
+    border-radius: 12px;
     font-family: inherit;
-    transition: all 0.15s ease;
-  }
-  .smv2-btn-reset:hover {
-    background: rgba(250, 204, 21, 0.12);
-  }
-  .smv2-btn-close {
-    flex: 1;
-    padding: 12px 18px;
-    background: #facc15;
-    border: none;
-    color: #0a0a0a;
-    border-radius: 8px;
     font-weight: 900;
-    font-size: 1rem;
     cursor: pointer;
-    font-family: inherit;
-    letter-spacing: 0.5px;
-    transition: all 0.15s ease;
   }
-  .smv2-btn-close:hover {
-    background: #fde047;
+  .smv2-btn-reset {
+    border: 1px solid #424955;
+    background: #20232b;
+    color: #b6c0ce;
+    font-size: .81rem;
   }
-  
-  /* Mobile < 420px */
-  @media (max-width: 420px) {
-    .smv2-totvalue { font-size: 1.6rem; }
+  .smv2-btn-reset:hover { background: #2b3038; }
+  .smv2-btn-close {
+    border: 0;
+    background: linear-gradient(180deg, #f8e262, #edc844);
+    color: #151519;
+    font-size: 1.16rem;
+    box-shadow: inset 0 -3px #be801f;
+  }
+  .smv2-btn-close:hover { background: #ffe777; }
+
+  @media (max-width: 365px) {
     .smv2-row {
-      grid-template-columns: 28px 1fr;
-      gap: 10px;
+      grid-template-columns: 29px minmax(0, 1fr) minmax(0, auto);
+      gap: 8px;
+      padding-inline: 12px;
     }
-    .smv2-row-price {
-      grid-column: 2;
-      text-align: left;
-      font-size: 0.78rem;
-      color: #aaa;
+    .smv2-check { width: 29px; height: 29px; }
+    .smv2-header { padding-inline: 12px; }
+    .smv2-row-price { font-size: .7rem; }
+  }
+  @media (min-width: 700px) {
+    .summary-overlay .summary-modal-v2 {
+      width: min(92vw, 900px);
     }
-    .smv2-btn-reset { padding: 10px 12px; font-size: 0.8rem; }
-    .smv2-btn-close { font-size: 0.9rem; padding: 10px 14px; }
+    .smv2-row { padding-inline: 20px; }
   }
 /* 🆕 Pulsante toggle vista nella modale ordini */
 .orders-view-toggle {
