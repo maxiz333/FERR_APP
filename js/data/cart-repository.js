@@ -172,7 +172,7 @@ export function getOrderTimestamp(meta) {
      return merged;
    }
 
-   async function changeCheckedContent(cartId, change) {
+   async function changeCheckedContent(cartId, change, applyLocally = false) {
      return withCartWrite(cartId, async () => {
        const cartRef = ref(db, `${CARTS_PATH}/${cartId}`);
        const now = Date.now();
@@ -188,7 +188,7 @@ export function getOrderTimestamp(meta) {
          delete meta.bancoCheckedLineIds;
          delete meta.bancoChecksKey;
          return { ...next, meta };
-       }, { applyLocally: false });
+       }, { applyLocally });
        if (!result.committed || !result.snapshot.val()?.meta) {
          throw new Error("Carrello non disponibile");
        }
@@ -201,7 +201,7 @@ export function getOrderTimestamp(meta) {
        // Lo stesso ID non deve creare duplicati né annullare modifiche già salvate.
        if (Object.hasOwn(lines, lineId)) return null;
        return { ...current, lines: { ...lines, [lineId]: line } };
-     });
+     }, true);
    }
 
    export async function updateLine(cartId, lineId, fields) {
