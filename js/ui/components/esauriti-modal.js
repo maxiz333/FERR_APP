@@ -37,6 +37,7 @@ let _esauritiCatalogo = [];       // 🆕 esauriti "puri" da catalogo
 let _unsubEsauriti = null;
    let _expandedItems = new Set();
    let _onAddEsaurito = null;
+   let _confirmCatalogDetails = false;
    let _onArchivia = null;             // 🆕 callback archiviazione (da banco-controller)
    let _ultimiArchivi = [];            // cache ultimi 5
 let _tuttiArchivi = [];             // 🆕 cache completa per ricerca
@@ -60,6 +61,7 @@ let _tuttiArchivi = [];             // 🆕 cache completa per ricerca
      _currentSearch = "";
      _expandedItems.clear();
      _onAddEsaurito = opts.onAddEsaurito || null;
+     _confirmCatalogDetails = opts.confirmCatalogDetails === true;
      _onArchivia = opts.onArchivia || null;
    
      const overlay = document.createElement("div");
@@ -788,6 +790,16 @@ let _tuttiArchivi = [];             // 🆕 cache completa per ricerca
    }
    
    function handleCatalogoOrder(anchorBtn, article) {
+     if (_confirmCatalogDetails) {
+       const add = _onAddEsaurito;
+       const modal = _activeModal;
+       openFornitoriTendina(anchorBtn, (fornitore) => {
+         if (!modal?.isConnected || !add) return;
+         confirmOfficeEsaurito(article, fornitore, 0, "", false, add, modal);
+       });
+       return;
+     }
+     // Banco keeps its original catalog-order behavior.
      openFornitoriTendina(anchorBtn, (fornitore) => {
        openEsauritoPopup({
          description: article.description,
@@ -806,6 +818,54 @@ let _tuttiArchivi = [];             // 🆕 cache completa per ricerca
      });
    }
    
+   function confirmOfficeEsaurito(shown, fornitore, initialQty, initialNote, changed, add, modal) {
+     let saving = false, confirmButton = null;
+     const unit = String(shown.unit || "PZ").toUpperCase();
+     const price = (Number(shown.basePrice) || 0).toFixed(2).replace(".", ",");
+     const supplierCode = shown.supplierCode ? " · Cod. fornitore " + shown.supplierCode : "";
+     const title = (changed ? "ARTICOLO AGGIORNATO – controlla e conferma di nuovo · " : "")
+       + shown.description + " · " + shown.code + " · " + unit + " · € " + price + supplierCode;
+     openEsauritoPopup({
+       description: title, fornitore, initialQty, initialNote,
+       onConfirm: async (qty, note) => {
+         if (saving) throw Error("Salvataggio già in corso.");
+         if (!modal?.isConnected) return;
+         saving = true;
+         if (confirmButton) confirmButton.disabled = true;
+         try {
+           const result = await add(shown.key, fornitore, qty, note, shown);
+           if (result?.requiresReview) {
+             const latest = result.article;
+             const latestUnit = String(latest.unit || "PZ").toUpperCase();
+             // Do not carry quantities across a changed unit (5 PZ is not 5 CT).
+             if (modal.isConnected) {
+               confirmOfficeEsaurito(latest, fornitore, latestUnit === unit ? qty : 0,
+                 note, true, add, modal);
+             }
+             return;
+           }
+           if (result?.unavailable) {
+             toastMini("Articolo non più disponibile. Riprova la ricerca.", "#ef4444");
+             return;
+           }
+           if (result === true) {
+             toastMini(`📦 ${shown.description} · ${fornitore.nome}`, "#22c55e");
+             setTimeout(() => updateFornitoriCounts(), 300);
+             return;
+           }
+           throw Error("Salvataggio non confermato.");
+         } catch (error) {
+           saving = false;
+           if (confirmButton?.isConnected) confirmButton.disabled = false;
+           toastMini("Esaurito non salvato. Riprova.", "#ef4444");
+           throw error;
+         }
+       }
+     });
+     const popups = document.querySelectorAll(".esaurito-popup");
+     confirmButton = popups[popups.length - 1]?.querySelector("#esauritoBtnOk");
+   }
+
    /* ============================================================
       UTILS
       ============================================================ */

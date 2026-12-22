@@ -57,6 +57,13 @@ export function setEditMode(val) {
   window.dispatchEvent(new CustomEvent("cassa:refresh"));
 }
 
+   export function updateDetailPriceDot(articleId, article) {
+     const html = renderPriceDot(article, { size: "sm" });
+     for (const slot of document.querySelectorAll(".cas-detail [data-cas-price-article]")) {
+       if (slot.dataset.casPriceArticle === articleId) slot.innerHTML = html;
+     }
+   }
+
    export function closeDetail() {
     _currentDetailId = null;
     _editMode = false;
@@ -128,7 +135,7 @@ export function setEditMode(val) {
               <div class="cas-det-code">${escapeHtml(l.code || "")} ${isReturn ? '<span class="reso-badge">RESO</span>' : ''}</div>
             </div>
             <div class="cas-det-qty-badge ${editableClass}" ${dataQty}>${qty} ${unit}</div>
-            <div class="cas-det-price ${editableClass} ${redClass}" ${dataPrice}>× ${sign}${formatEuro(price)}${priceDot}</div>
+            <div class="cas-det-price ${editableClass} ${redClass}" ${dataPrice}>× ${sign}${formatEuro(price)}<span data-cas-price-article="${escapeHtml(l.articleId ?? "")}">${priceDot}</span></div>
             <div class="cas-det-linetotal ${redClass}">${sign}${formatEuro(total)}</div>
           </div>
         `;

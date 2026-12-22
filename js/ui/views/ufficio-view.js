@@ -4,6 +4,12 @@
    ============================================ */
 
    import { renderPriceDot } from "../components/price-dot.js";
+   export function updateOfficePriceDot(key, article) {
+     const slots = document.querySelectorAll(`#uffList [data-uff-price-article="${CSS.escape(key)}"]`);
+     const markup = renderPriceDot(article, { size: "sm" });
+     for (const slot of slots) slot.innerHTML = markup;
+   }
+
    export function renderOrders(orders, collapsed = false) {
     const container = document.getElementById("uffList");
     if (!container) return;
@@ -177,7 +183,7 @@ function renderEye(seenBy) {
         ? `<button class="uff-line-disc ${editable}" data-action="edit-discount" data-order-id="${escapeHtml(orderId)}" data-line-id="${escapeHtml(line.id)}" title="${isLocked ? "Bloccato" : "Modifica sconto"}" ${isLocked ? "disabled" : ""}>-${disc}%</button>`
         : (isLocked ? "" : `<button class="uff-line-disc-add uff-editable" data-action="edit-discount" data-order-id="${escapeHtml(orderId)}" data-line-id="${escapeHtml(line.id)}" title="Aggiungi sconto">%</button>`);
   
-      const priceDot = renderPriceDot(line._article, { size: "sm" });
+      const priceDot = `<span data-uff-price-article="${escapeHtml(line.articleId ?? "")}">${renderPriceDot(line._article, { size: "sm" })}</span>`;
   
       const unitUp = (line.unit || "PZ").toUpperCase();
       const isMeasuredLine = ["KG", "MT", "MQ"].includes(unitUp) && line.basePrice > 0 && line.mtTotal;

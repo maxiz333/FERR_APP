@@ -8,7 +8,7 @@
    IMPORTS
    ============================================ */
 import { runAutoArchive } from "../../data/archive-repository.js";
-import { renderOrders } from "../views/ufficio-view.js";
+import { renderOrders, updateOfficePriceDot } from "../views/ufficio-view.js";
 
 import {
   listenAllCarts,
@@ -37,12 +37,14 @@ import { generateInvoiceNumber, saveInvoiceToCart, peekNextInvoiceNumber, setNex
 import { getClientByKey } from "../../data/client-repository.js";
 
 // 🆕 Aggiunto searchArticles per la ricerca intelligente
-import { ensureArticlesLoaded, getArticleFromCache, updateArticleInCache, searchArticles } from "../../domain/article-service.js";
+import { updateArticleInCache, searchArticles, configureOfficeCatalogLoader } from "../../domain/article-service.js";
 // 🆕 Aggiunti newLineId e createLineFromArticle per creare la riga
 import { computeLine, computeTotals, newLineId, createLineFromArticle } from "../../domain/cart-service.js";
 
 import { openKeypad } from "../components/keypad.js";
 import { openClientPicker } from "../components/client-picker.js";
+import { db, ref, get, onValue } from "../../core/firebase-init.js";
+import { getArticleByCode } from "../../data/article-repository.js";
 import { ProductCard } from "../components/product-card.js";
 import { openInvoiceModal } from "../components/invoice-modal.js";
 import { openInvoiceNumberModal } from "../components/invoice-number-modal.js";
@@ -85,6 +87,7 @@ let _calCurrentDate = new Date(); // Per gestire il mese visualizzato
    
    export async function initUfficioController(user) {
     _user = user;
+    configureOfficeCatalogLoader(fetchOfficeSearchCatalog);
     runAutoArchive();
 
     // 🆕 Imposta di default il giorno attivo = OGGI
@@ -127,16 +130,6 @@ let _calCurrentDate = new Date(); // Per gestire il mese visualizzato
        updateToggleIcon();
      }
    
-          // 🆕 Precarica articoli in cache (per i pallini stato prezzo)
-          ensureArticlesLoaded()
-          .then(() => {
-            console.log("📚 Cache articoli pronta (ufficio)");
-            refresh();  // ridisegna con i pallini
-          })
-          .catch(err => {
-            console.error("Errore caricamento articoli:", err);
-          });
-
           loadFornitori().catch(err => console.error("loadFornitori:", err));
 
          // 🆕 Tasto Fornitori
@@ -172,7 +165,7 @@ let _calCurrentDate = new Date(); // Per gestire il mese visualizzato
     
          // Ascolta Firebase
          if (_unsubListener) _unsubListener();
-         _unsubListener = listenAllCarts((carts) => {
+         const onCarts = (carts) => {
       _orders = carts.map((c) => {
         const meta = c.meta || {};
         return {
@@ -215,7 +208,8 @@ let _calCurrentDate = new Date(); // Per gestire il mese visualizzato
       }
 
       refresh();
-    });
+    };
+    _unsubListener = listenAllCarts(onCarts);
    
      console.log("🏢 Ufficio controller attivo (Blocco 3.4/3.5)");
    }
@@ -241,6 +235,7 @@ let _calCurrentDate = new Date(); // Per gestire il mese visualizzato
         updateCounts(_orders);
         renderDaysBar();             // 🆕 barra giorni
         renderOrders(enriched, _collapsed);
+        watchOfficePriceDots(_collapsed ? [] : filtered);
         wireOrderActions();
         wireNoteInputs();
       }
@@ -525,6 +520,69 @@ let _calCurrentDate = new Date(); // Per gestire il mese visualizzato
         });
       }
    
+      const _visibleArticles = new Map();
+      function watchOfficePriceDots(orders) {
+        const keys = new Set(orders.flatMap(order => Object.values(order.lines || {}))
+          .map(line => String(line.articleId ?? ""))
+          .filter(key => key && !/[.#$\[\]\/\x00-\x1f\x7f]/.test(key)));
+        for (const [key, watcher] of _visibleArticles) {
+          if (keys.has(key)) continue;
+          _visibleArticles.delete(key);
+          watcher.stop();
+        }
+        for (const key of keys) {
+          if (_visibleArticles.has(key)) continue;
+          const watcher = { value: null, stop: () => {} };
+          _visibleArticles.set(key, watcher);
+          const apply = article => {
+            if (_visibleArticles.get(key) !== watcher) return;
+            watcher.value = article;
+            updateOfficePriceDot(key, article);
+          };
+          watcher.stop = onValue(ref(db, "articles/" + key), snap => apply(snap.val()), err => {
+            apply(null);
+            console.warn("Pallino prezzo non disponibile:", err);
+          });
+        }
+      }
+
+      // Lazy page-wide catalog, also used by Esauriti through article-service.
+      // Reading the small import marker lets a new search pick up imported codes.
+      let _catalogRequest, _officeCatalog, _officeCatalogVersion;
+      let _catalogRequestForced = false;
+      async function fetchOfficeSearchCatalog(force = false) {
+        if (_catalogRequest) {
+          if (!force || _catalogRequestForced) return _catalogRequest;
+          try { await _catalogRequest; } catch (_) {}
+          return fetchOfficeSearchCatalog(true);
+        }
+        _catalogRequestForced = force;
+        _catalogRequest = (async () => {
+          let version;
+          try {
+            version = (await get(ref(db, "meta/articles/lastImportAt"))).val();
+          } catch (error) {
+            if (_officeCatalog && !force) return _officeCatalog;
+            throw error;
+          }
+          if (_officeCatalog && !force && version === _officeCatalogVersion) return _officeCatalog;
+          const snapshot = await get(ref(db, "articles"));
+          _officeCatalog = snapshot.val() || {};
+          _officeCatalogVersion = version;
+          return _officeCatalog;
+        })().finally(() => { _catalogRequest = null; _catalogRequestForced = false; });
+        return _catalogRequest;
+      }
+
+      // Compare against the actual row shown, not the mutable shared catalog.
+      function sameOfficeSelection(shown, latest) {
+        if (!shown || !latest) return false;
+        return ["code", "description", "unit"].every(field =>
+          String(shown[field] ?? "") === String(latest[field] ?? ""))
+          && ["basePrice", "totU", "mtRot", "kgPerUm"].every(field =>
+            Number(shown[field] || 0) === Number(latest[field] || 0));
+      }
+
       /**
        * Arricchisce ogni riga con l'articolo dal cache locale
        * (per mostrare il pallino stato prezzo).
@@ -533,7 +591,7 @@ let _calCurrentDate = new Date(); // Per gestire il mese visualizzato
         return orders.map((o) => {
           const enrichedLines = {};
           for (const [lid, l] of Object.entries(o.lines || {})) {
-            const art = l.articleId ? getArticleFromCache(l.articleId) : null;
+            const art = _visibleArticles.get(String(l.articleId ?? ""))?.value;
             enrichedLines[lid] = { ...l, _article: art, _isActionsOpen: _openActionsLinesUff.has(lid) };
           }
 
@@ -979,14 +1037,6 @@ let _calCurrentDate = new Date(); // Per gestire il mese visualizzato
             await recomputeAndSaveTotals(order, lineId, updated);
             await markCartAsModified(orderId);
    
-            if (line.articleId) {
-              updateArticleInCache(line.articleId, {
-                basePrice: updated.unitPrice,
-                priceLastChangedAt: Date.now(),
-                priceVerified: true
-              });
-            }
-   
             console.log(`✏️ Prezzo aggiornato: ${orderId}/${lineId} → €${result}`);
             // Il refresh() ricostruirà la card, quindi non serve restore()
           } catch (err) {
@@ -1173,7 +1223,7 @@ let _calCurrentDate = new Date(); // Per gestire il mese visualizzato
     const input = overlay.querySelector("#addArticleSearch");
     const resultsArea = overlay.querySelector("#addArticleResults");
   
-    let debounce = null;
+    let debounce = null, catalog = null, saving = false;
   
     input.addEventListener("input", () => {
       clearTimeout(debounce);
@@ -1184,11 +1234,30 @@ let _calCurrentDate = new Date(); // Per gestire il mese visualizzato
         return;
       }
   
-      debounce = setTimeout(() => {
-        const { results, total } = searchArticles(q, 30, 0);
+      debounce = setTimeout(async () => {
+        if (!catalog) resultsArea.textContent = "Caricamento catalogo…";
+        try {
+          catalog = await fetchOfficeSearchCatalog();
+        } catch (error) {
+          if (overlay.isConnected && input.value.trim() === q) {
+            resultsArea.textContent = "Catalogo non disponibile. Riprova a cercare.";
+          }
+          return;
+        }
+        if (!overlay.isConnected || input.value.trim() !== q) return;
+        const { results, total } = searchArticles(q, 30, 0, catalog);
   
         if (results.length === 0) {
-          resultsArea.innerHTML = `<div class="add-article-empty">Nessun articolo trovato per "${escapeHtml(q)}"</div>`;
+          resultsArea.innerHTML = `<div class="add-article-empty">Nessun articolo trovato per "${escapeHtml(q)}"<br><button type="button" class="btn office-refresh-catalog">Aggiorna catalogo</button></div>`;
+          resultsArea.querySelector(".office-refresh-catalog").addEventListener("click", async () => {
+            resultsArea.textContent = "Aggiornamento catalogo…";
+            try {
+              catalog = await fetchOfficeSearchCatalog(true);
+              if (overlay.isConnected && input.value.trim() === q) input.dispatchEvent(new Event("input"));
+            } catch (error) {
+              if (overlay.isConnected) resultsArea.textContent = "Catalogo non disponibile. Riprova a cercare.";
+            }
+          });
           return;
         }
   
@@ -1210,8 +1279,33 @@ let _calCurrentDate = new Date(); // Per gestire il mese visualizzato
         resultsArea.querySelectorAll(".add-article-item").forEach(el => {
           el.addEventListener("click", async () => {
             const articleKey = el.dataset.key;
-            const article = getArticleFromCache(articleKey);
-            if (!article) return;
+            if (saving || !el.isConnected || input.value.trim() !== q) return;
+            const shown = results.find(item => item.key === articleKey);
+            saving = true;
+            let article;
+            try {
+              article = await getArticleByCode(articleKey);
+              if (!article) {
+                delete catalog[articleKey];
+                resultsArea.textContent = "Articolo non più disponibile.";
+                input.dispatchEvent(new Event("input"));
+                throw Error("Articolo non trovato");
+              }
+            } catch (error) {
+              saving = false;
+              showToastUff("Articolo non disponibile. Riprova.");
+              return;
+            }
+            if (!overlay.isConnected || !el.isConnected || input.value.trim() !== q) { saving = false; return; }
+            if (!sameOfficeSelection(shown, article)) {
+              catalog[articleKey] = article;
+              // Remove stale clickable rows synchronously before enabling a new selection.
+              resultsArea.textContent = "Articolo aggiornato. Selezionalo di nuovo.";
+              saving = false;
+              showToastUff("Articolo aggiornato. Selezionalo di nuovo.");
+              input.dispatchEvent(new Event("input"));
+              return;
+            }
   
             try {
               // 1. Prepara la nuova riga
@@ -1238,7 +1332,7 @@ let _calCurrentDate = new Date(); // Per gestire il mese visualizzato
             } catch (err) {
               console.error("Errore aggiunta articolo:", err);
               showToastUff("❌ Errore durante l'aggiunta");
-            }
+            } finally { saving = false; }
           });
         });
       }, 200);
@@ -1283,7 +1377,7 @@ let _calCurrentDate = new Date(); // Per gestire il mese visualizzato
     const input = overlay.querySelector("#newOrderSearch");
     const resultsArea = overlay.querySelector("#newOrderResults");
   
-    let debounce = null;
+    let debounce = null, catalog = null, saving = false;
   
     input.addEventListener("input", () => {
       clearTimeout(debounce);
@@ -1294,11 +1388,30 @@ let _calCurrentDate = new Date(); // Per gestire il mese visualizzato
         return;
       }
   
-      debounce = setTimeout(() => {
-        const { results } = searchArticles(q, 30, 0);
+      debounce = setTimeout(async () => {
+        if (!catalog) resultsArea.textContent = "Caricamento catalogo…";
+        try {
+          catalog = await fetchOfficeSearchCatalog();
+        } catch (error) {
+          if (overlay.isConnected && input.value.trim() === q) {
+            resultsArea.textContent = "Catalogo non disponibile. Riprova a cercare.";
+          }
+          return;
+        }
+        if (!overlay.isConnected || input.value.trim() !== q) return;
+        const { results } = searchArticles(q, 30, 0, catalog);
   
         if (results.length === 0) {
-          resultsArea.innerHTML = `<div class="add-article-empty">Nessun articolo trovato per "${escapeHtml(q)}"</div>`;
+          resultsArea.innerHTML = `<div class="add-article-empty">Nessun articolo trovato per "${escapeHtml(q)}"<br><button type="button" class="btn office-refresh-catalog">Aggiorna catalogo</button></div>`;
+          resultsArea.querySelector(".office-refresh-catalog").addEventListener("click", async () => {
+            resultsArea.textContent = "Aggiornamento catalogo…";
+            try {
+              catalog = await fetchOfficeSearchCatalog(true);
+              if (overlay.isConnected && input.value.trim() === q) input.dispatchEvent(new Event("input"));
+            } catch (error) {
+              if (overlay.isConnected) resultsArea.textContent = "Catalogo non disponibile. Riprova a cercare.";
+            }
+          });
           return;
         }
   
@@ -1320,8 +1433,33 @@ let _calCurrentDate = new Date(); // Per gestire il mese visualizzato
         resultsArea.querySelectorAll(".add-article-item").forEach(el => {
           el.addEventListener("click", async () => {
             const articleKey = el.dataset.key;
-            const article = getArticleFromCache(articleKey);
-            if (!article) return;
+            if (saving || !el.isConnected || input.value.trim() !== q) return;
+            const shown = results.find(item => item.key === articleKey);
+            saving = true;
+            let article;
+            try {
+              article = await getArticleByCode(articleKey);
+              if (!article) {
+                delete catalog[articleKey];
+                resultsArea.textContent = "Articolo non più disponibile.";
+                input.dispatchEvent(new Event("input"));
+                throw Error("Articolo non trovato");
+              }
+            } catch (error) {
+              saving = false;
+              showToastUff("Articolo non disponibile. Riprova.");
+              return;
+            }
+            if (!overlay.isConnected || !el.isConnected || input.value.trim() !== q) { saving = false; return; }
+            if (!sameOfficeSelection(shown, article)) {
+              catalog[articleKey] = article;
+              // Remove stale clickable rows synchronously before enabling a new selection.
+              resultsArea.textContent = "Articolo aggiornato. Selezionalo di nuovo.";
+              saving = false;
+              showToastUff("Articolo aggiornato. Selezionalo di nuovo.");
+              input.dispatchEvent(new Event("input"));
+              return;
+            }
   
             // Mostra un feedback visivo
             resultsArea.innerHTML = `<div class="add-article-empty" style="color:#facc15;">Creazione ordine in corso...</div>`;
@@ -1759,9 +1897,17 @@ function safeTs(ts) {
         console.log("MODALE IMPORTATA", openEsauritiModal);
         
         openEsauritiModal({
-          onAddEsaurito: async (articleKey, fornitore, qty, note) => {
-            const article = getArticleFromCache(articleKey);
-            if (!article) return false;
+          confirmCatalogDetails: true,
+          onAddEsaurito: async (articleKey, fornitore, qty, note, shown) => {
+            const article = await getArticleByCode(articleKey);
+            if (!article) return { unavailable: true };
+            // The quantity is in the unit shown to the operator. Never save a
+            // different unit/price/supplier code without a fresh confirmation.
+            if (!sameOfficeSelection(shown, article)
+                || String(shown?.supplierCode ?? "") !== String(article.supplierCode ?? "")) {
+              if (_officeCatalog) _officeCatalog[articleKey] = article;
+              return { requiresReview: true, article };
+            }
             const { addEsaurito } = await import("../../data/esauriti-repository.js");
             await addEsaurito({ fornitore, articolo: article, qty, note, user: _user });
             return true;

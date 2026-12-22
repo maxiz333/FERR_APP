@@ -3,11 +3,11 @@
    Logica della Cassa (scontrino) - Blocco 3B
    ============================================ */
 
-   import { renderOrders, isEditMode, setEditMode, getCurrentDetailId, closeDetail } from "../views/cassa-view.js";
+   import { renderOrders, isEditMode, setEditMode, getCurrentDetailId, closeDetail, updateDetailPriceDot } from "../views/cassa-view.js";
    import { listenAllCarts, updateStatus, updateLine, getOrderTimestamp } from "../../data/cart-repository.js";
    import { openKeypad } from "../components/keypad.js";
    import { computeLine, computeTotals } from "../../domain/cart-service.js";
-   import { ensureArticlesLoaded, getArticleFromCache, updateArticleInCache } from "../../domain/article-service.js";
+   import { db, ref, onValue } from "../../core/firebase-init.js";
    
    let _user = null;
    let _orders = [];
@@ -36,16 +36,6 @@
          }, 150);
        });
      }
-   
-     // 🆕 Precarica articoli in cache (per i pallini stato prezzo)
-     ensureArticlesLoaded()
-       .then(() => {
-         console.log("📚 Cache articoli pronta (cassa)");
-         refresh();  // ridisegna con i pallini
-       })
-       .catch(err => {
-         console.error("Errore caricamento articoli:", err);
-       });
    
      // Ascolta Firebase
      if (_unsubListener) _unsubListener();
@@ -97,19 +87,51 @@
      // Ordina: più recenti prima
      result = result.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
    
-     // 🆕 Arricchisci righe con l'articolo dal cache (per il pallino prezzo)
-     const enriched = result.map((o) => {
-       const enrichedLines = {};
-       for (const [lid, l] of Object.entries(o.lines || {})) {
-         const art = l.articleId ? getArticleFromCache(l.articleId) : null;
-         enrichedLines[lid] = { ...l, _article: art };
-       }
-       return { ...o, lines: enrichedLines };
+     const detail = result.find(o => o.id === getCurrentDetailId());
+     watchDetailArticles(detail);
+     const enriched = result.map(o => {
+       if (o !== detail) return o;
+       const lines = Object.fromEntries(Object.entries(o.lines).map(([id,line]) => [
+         id, { ...line, _article: detailArticles.get(String(line.articleId ?? ""))?.data }
+       ]));
+       return { ...o, lines };
      });
-   
      renderOrders(enriched);
    }
-   
+
+   const detailArticles = new Map();
+   let trackedDetailId = null;
+
+   function watchDetailArticles(order) {
+     const nextId = order?.id ?? null;
+     const keys = new Set(Object.values(order?.lines ?? {})
+       .map(line => String(line.articleId ?? ""))
+       .filter(key => key && !/[.#$\[\]\/\x00-\x1f\x7f]/.test(key)));
+
+     for (const [key, entry] of detailArticles) {
+       if (nextId === trackedDetailId && keys.has(key)) continue;
+       detailArticles.delete(key);
+       entry.stop();
+     }
+     trackedDetailId = nextId;
+
+     for (const key of keys) {
+       if (detailArticles.has(key)) continue;
+       const entry = { data: null, stop: () => {} };
+       detailArticles.set(key, entry);
+       entry.stop = onValue(ref(db, "articles/" + key), snap => {
+         if (detailArticles.get(key) !== entry || getCurrentDetailId() !== nextId) return;
+         entry.data = snap.val();
+         updateDetailPriceDot(key, entry.data);
+       }, err => {
+         if (detailArticles.get(key) !== entry || getCurrentDetailId() !== nextId) return;
+         entry.data = null;
+         updateDetailPriceDot(key, null);
+         console.warn("Pallino prezzo non disponibile:", err);
+       });
+     }
+   }
+
    /* ============================================
       CLICK HANDLER
       ============================================ */
@@ -133,17 +155,6 @@
            const res = await syncOrderPricesToArticles(orderId);
            if (res.updated > 0 || res.skipped > 0) {
              console.log(`💰 Prezzi sincronizzati (cassa): ${res.updated} aggiornati, ${res.skipped} invariati`);
-           }
-           // 🆕 Aggiorna cache locale
-           if (res.articles && res.articles.length > 0) {
-             const now = Date.now();
-             for (const a of res.articles) {
-               updateArticleInCache(a.key, {
-                 basePrice: a.price,
-                 priceLastChangedAt: now,
-                 priceVerified: true
-               });
-             }
            }
          } catch (err) {
            console.error("Errore sync prezzi:", err);
@@ -252,15 +263,6 @@
        // Aggiorna totals su Firebase
        const { updateTotals } = await import("../../data/cart-repository.js");
        await updateTotals(orderId, totals);
-   
-       // 🆕 Aggiorna cache articolo locale (per pallini)
-       if (line.articleId && field === "price") {
-         updateArticleInCache(line.articleId, {
-           basePrice: updates.unitPrice,
-           priceLastChangedAt: Date.now(),
-           priceVerified: true
-         });
-       }
    
        // 🆕 Aggiorna OGGETTO locale per riflettere subito i cambi
        Object.assign(line, updates);

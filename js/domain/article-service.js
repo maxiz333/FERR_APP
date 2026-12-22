@@ -9,11 +9,25 @@
 
    let _articles = null;   // { key: article }
    let _loading = null;    // Promise in corso
+   // Only Ufficio configures this lazy loader; Banco keeps its normal cache.
+   let _officeCatalogLoader = null;
+   export function configureOfficeCatalogLoader(loader) {
+     _officeCatalogLoader = loader;
+   }
    
    /**
     * Carica tutti gli articoli in cache (una sola volta).
     */
    export async function ensureArticlesLoaded() {
+     if (_officeCatalogLoader) {
+       try {
+         _articles = await _officeCatalogLoader();
+       } catch (error) {
+         // Esauriti historically falls back to the last available catalog.
+         console.warn("Catalogo Ufficio non disponibile:", error);
+       }
+       return _articles || {};
+     }
      if (_articles) return _articles;
      if (_loading) return _loading;
    
@@ -54,15 +68,15 @@
     * @param {number} offset - Offset per paginazione
     * @returns {Array} Array di articoli { key, ...fields }
     */
-   export function searchArticles(term, limit = 20, offset = 0) {
-    if (!_articles) return { results: [], total: 0 };
+   export function searchArticles(term, limit = 20, offset = 0, articles = _articles) {
+    if (!articles) return { results: [], total: 0 };
     if (!term || term.trim().length < 1) return { results: [], total: 0 };
   
     const q = term.trim().toLowerCase();
     const results = [];
   
     // --- 1. RICERCA ESATTA (Veloce) ---
-    for (const [key, art] of Object.entries(_articles)) {
+    for (const [key, art] of Object.entries(articles)) {
       let score = 0;
   
       if (art.codeNorm && art.codeNorm.toLowerCase() === q) {
@@ -99,7 +113,7 @@
       // Tolleranza errori: 0 per parole < 4 caratteri, 1 per < 8, 2 per più lunghe
       const maxDist = q.length <= 3 ? 0 : (q.length <= 7 ? 1 : 2);
       
-      for (const [key, art] of Object.entries(_articles)) {
+      for (const [key, art] of Object.entries(articles)) {
         let fuzzyScore = 0;
   
         // Controlla codice (match esatto con tolleranza)
